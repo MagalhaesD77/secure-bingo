@@ -6,12 +6,19 @@ import selectors
 import json
 import messages as m
 
+def win(deck,card):
+    return all([k in deck for k in card])
+
 def dispatch( srv_socket ):
     selector = selectors.DefaultSelector()
-
+    numbers = [k for k in range(105)]
+    deck = []
+    cards= dict()
+    id=0
+    start = False
     srv_socket.setblocking( False )
     selector.register( srv_socket, selectors.EVENT_READ, data=None )
-
+    
     while True:
         print( 'Select' )
         events = selector.select( timeout=None )
@@ -24,10 +31,9 @@ def dispatch( srv_socket ):
                 clt_socket.setblocking( True )
 
                 # Add it to the sockets under scrutiny
-
                 selector.register( clt_socket, selectors.EVENT_READ, data=None )
-                print( 'Client added' )
-
+                id+=1
+                print( 'Client added',key.fileobj )
             # Client data is available for reading
 
             else:
@@ -37,12 +43,22 @@ def dispatch( srv_socket ):
                     selector.unregister( key.fileobj )
                     key.fileobj.close()
                     print( 'Client removed' )
-                    continue
-
+                    continue    
                 data = json.loads( data.decode( 'UTF-8' ) )
-                print( data )
-
-                data['body']  = data['body'].upper()
+                if data['init']:
+                    data ['init'] = False
+                    data['numbers'] += numbers
+                    data['id'] = id
+                if data['op'] == 2 and data['type'] == 'p':
+                    cards[data['id']] =  data['card']
+                if data['op'] == 2 and data['type'] == 'c':
+                    deck = data['deck']
+                if start and data['type'] == 'p' and data['op'] ==3:
+                    data['win'] = win(deck,data['card'])
+                    data['start'] = True
+                    print(deck)
+                if data['type'] == 'c' and data['op'] ==3:
+                    start = True
                 data = json.dumps( data )
                 data = data.encode( 'UTF-8' )
                 m.send_msg( key.fileobj, data )
