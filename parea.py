@@ -46,7 +46,7 @@ def dispatch( srv_socket ):
                     continue    
                 data = json.loads( data.decode( 'UTF-8' ) )
                 if data['init']:
-                    data ['init'] = False
+                    #data ['init'] = False
                     data['numbers'] += numbers
                     data['id'] = id
                 if data['op'] == 2 and data['type'] == 'p':
@@ -59,6 +59,8 @@ def dispatch( srv_socket ):
                     print(deck)
                 if data['type'] == 'c' and data['op'] ==3:
                     start = True
+                if data['type'] == 'p' and data['op'] ==5:
+                    data['deck'] = deck
                 data = json.dumps( data )
                 data = data.encode( 'UTF-8' )
                 m.send_msg( key.fileobj, data )
