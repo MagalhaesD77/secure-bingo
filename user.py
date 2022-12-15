@@ -5,6 +5,7 @@ import sys
 import socket
 import json
 import messages as m
+import time
 def infoMsg(type):
     if type == 'p':
         print("1 : Get the available numbers\n2 : Get your card(you can change the card as may times as you wish)\n3 : play\n4 : Print your card\n5 : print the deck\n0 : quit")
@@ -73,7 +74,7 @@ def main():
         sys.exit( 1 )
 
     type = sys.argv[2]
-    message = {'card':[] , 'deck': [] , 'type':type, 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'end' : False}
+    message = {'card':[] , 'deck': [] , 'type':type, 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'play' : False}
     run_once=False
     
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -99,14 +100,23 @@ def main():
                     improvedPrint('2',message['card'])
                     
                 if line[0] == '3':
-                    message = msg_exg(s,message,None,"play",3)
-                    if not message['start']:
-                        print("\nThe caller didn't initialized the game yet \n")
+                    if message['card'] == []:
+                        print("\n You must create a card first!\n")
+                        infoMsg(type)
+                        continue
                     else:
+                        message = msg_exg(s,message,None,"play",3)
+                        print("waiting...")
+                        while(1):
+                            time.sleep(2)
+                            message = msg_exg(s,message,None,"play",3)
+                            if message['start']:
+                                break
                         if message['win']:
                             print("Ganhaste")
                         else:
                             print("Perdeste")
+                        
                 if line[0] == '4':
                     if not message['init'] :
                         print("\n The card isn't available yet!\n")
