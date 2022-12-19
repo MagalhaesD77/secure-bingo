@@ -23,7 +23,7 @@ def dispatch( srv_socket ):
     selector.register( srv_socket, selectors.EVENT_READ, data=None )
     
     while True:
-        print( 'Select' )
+        ##print( 'Select' )
         events = selector.select( timeout=None )
         for key, mask in events:
 
@@ -35,10 +35,8 @@ def dispatch( srv_socket ):
 
                 # Add it to the sockets under scrutiny
                 selector.register( clt_socket, selectors.EVENT_READ, data=None )
-                id+=1
-                socket_id[clt_socket]=id
-                id_socket[id]=clt_socket
-                print( 'Client added',key.fileobj )
+                
+                print( 'Client added',clt_socket)
             # Client data is available for reading
 
             else:
@@ -50,27 +48,30 @@ def dispatch( srv_socket ):
                     print( 'Client removed' )
                     continue    
                 data = json.loads( data.decode( 'UTF-8' ) )
-                if data['init']:
+                if data['init'] and data['op'] == 1:
                     #data ['init'] = False
+                    id=id+1
+                    socket_id[clt_socket]=id
+                    id_socket[id]=clt_socket
                     data['numbers'] += numbers
-                    data['id'] = socket_id[key.fileobj]
+                    data['id'] = socket_id[clt_socket]
                     players_data[data['id']] = data
+                    print(players_data)
                 if data['op'] == 2 and data['type'] == 'p':
                     cards[data['id']] =  data['card']
                     players_data[data['id']] = data
                 if data['op'] == 2 and data['type'] == 'c':
                     deck = data['deck']
+                    players_data[data['id']] = data
                 if data['type'] == 'p' and data['op'] ==3:
                     players_data[data['id']]['play']=True
                     data = players_data[data['id']]
-                    print(data)
+                    print(data['start'])
                 if data['type'] == 'c' and data['op'] ==3:
                     start = True
                     for k in players_data:
-                        datap = players_data[k]
-                        if datap['play']:
-                            datap['start']=True
-                            players_data[k]=datap
+                        if players_data[k]['play']:
+                            players_data[k]['start']=True
                       
                 if data['type'] == 'p' and data['op'] ==5:
                     data['deck'] = deck
@@ -78,6 +79,7 @@ def dispatch( srv_socket ):
                 data = json.dumps( data )
                 data = data.encode( 'UTF-8' )
                 m.send_msg( key.fileobj, data )
+                
 
 def main():
     if len(sys.argv) != 2:

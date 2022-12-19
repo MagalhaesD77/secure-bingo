@@ -85,9 +85,13 @@ def main():
                 print("Terminar sessão...")
                 sys.exit(0)
             if line[0] == '1':
-                    message = msg_exg(s,message,None,"init",1)
-                    print(message["init"])
-                    improvedPrint('1',message['numbers'])
+                if message['init'] :
+                    print("\n You can only initialize the game once!\n")
+                    infoMsg(type)
+                    continue
+                message = msg_exg(s,message,None,"init",1)
+                print(message["init"])
+                improvedPrint('1',message['numbers'])
             if type == 'p':                
                 if line[:-1] =='2':
                     if not message['init'] :
