@@ -1,11 +1,13 @@
 #!/bin/python
-
+import logging
 import sys
 import socket
 import selectors
 import json
 import messages as m
 
+logging.basicConfig(level=logging.DEBUG, filename='log.log', filemode='w', format=' %(asctime)s - %(levelname)s - %(message)s')
+logging.debug("fds")
 def win(deck,card):
     return all([k in deck for k in card])
 
@@ -17,6 +19,7 @@ def dispatch( srv_socket ):
     socket_id = dict()
     cards= dict()
     id_socket = dict()
+    seq = 0
     id=0
     start = False
     srv_socket.setblocking( False )
@@ -56,7 +59,6 @@ def dispatch( srv_socket ):
                     data['numbers'] += numbers
                     data['id'] = socket_id[clt_socket]
                     players_data[data['id']] = data
-                    print(players_data)
                 if data['op'] == 2 and data['type'] == 'p':
                     cards[data['id']] =  data['card']
                     players_data[data['id']] = data
@@ -66,7 +68,8 @@ def dispatch( srv_socket ):
                 if data['type'] == 'p' and data['op'] ==3:
                     players_data[data['id']]['play']=True
                     data = players_data[data['id']]
-                    print(data['start'])
+                    if data['start']:
+                        data['win'] = win(deck,cards[data['id']]) 
                 if data['type'] == 'c' and data['op'] ==3:
                     start = True
                     for k in players_data:
@@ -89,7 +92,9 @@ def main():
     with socket.socket( socket.AF_INET, socket.SOCK_STREAM ) as s:
         s.bind( ('0.0.0.0', int(sys.argv[1]) ) )
         s.listen()
-        dispatch( s )
-
+        try:
+            dispatch( s )
+        except:
+            s.close()
 if __name__ == '__main__':
     main()

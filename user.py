@@ -72,7 +72,9 @@ def main():
         print(sys.argv[2])
         print( 'Usage: %s port (p/c)' % (sys.argv[0]) )
         sys.exit( 1 )
-
+    coisas()
+   
+def coisas():
     type = sys.argv[2]
     message = {'card':[] , 'deck': [] , 'type':type, 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'play' : False}
     run_once=False
@@ -90,7 +92,6 @@ def main():
                     infoMsg(type)
                     continue
                 message = msg_exg(s,message,None,"init",1)
-                print(message["init"])
                 improvedPrint('1',message['numbers'])
             if type == 'p':                
                 if line[:-1] =='2':
