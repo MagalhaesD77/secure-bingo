@@ -1,9 +1,29 @@
 import argparse
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
 
 
+def encrypt_msg(message, key):
+
+    key_obj = serialization.load_pem_public_key(key)
+    return key_obj.encrypt(
+        message,
+        PKCS1v15()
+    )
+
+def sign_msg(message, key):
+    #message = b"A message I want to sign"
+    return key.sign(
+        message,
+        padding.PSS(
+            mgf=padding.MGF1(hashes.SHA256()),
+            salt_length=padding.PSS.MAX_LENGTH
+        ),
+        hashes.SHA256()
+    )
 
 def encrypt(file_name, encrypted_name, key_file_name):
 
@@ -28,8 +48,19 @@ def encrypt(file_name, encrypted_name, key_file_name):
     filestore.close()
 
 
+def decrypt(message):
+    with open("pub.pem", "rb") as key_file:
+        key = serialization.load_pem_public_key(
+            key_file.read()
+        )
+    return key.decrypt(
+        message,
+        PKCS1v15()
+    )
 
-def decrypt(encrypted_file_name, file_name, key_file_name):
+
+
+def old_decrypt(encrypted_file_name, file_name, key_file_name):
 
     with open(key_file_name, "rb") as key_file:
 

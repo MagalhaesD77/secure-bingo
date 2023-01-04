@@ -3,7 +3,8 @@ import sys
 import socket
 import selectors
 import json
-import Comunication as m
+import Comunication as com
+from cryptography_operations import gen_asym_key
 
 logging.basicConfig(level=logging.DEBUG, filename='log.log', filemode='w', format=' %(asctime)s - %(levelname)s - %(message)s')
 logging.debug("fds")
@@ -23,14 +24,16 @@ def dispatch( srv_socket ):
     start = False
     srv_socket.setblocking( False )
     selector.register( srv_socket, selectors.EVENT_READ, data=None )
-    
+
+    #Generate asymetric key
+    private_key, public_key = gen_asym_key.generate_asym_key()
+
     while True:
         ##print( 'Select' )
         events = selector.select( timeout=None )
         for key, mask in events:
 
             # Check for a new client connection
-
             if key.fileobj == srv_socket:
                 clt_socket, clt_addr = srv_socket.accept()
                 clt_socket.setblocking( True )
@@ -38,18 +41,21 @@ def dispatch( srv_socket ):
                 # Add it to the sockets under scrutiny
                 selector.register( clt_socket, selectors.EVENT_READ, data=None )
                 
-                print( 'Client added',clt_socket)
+                print( 'Client added', clt_socket)
+
+
             # Client data is available for reading
-
             else:
-                data = m.recv_msg( key.fileobj )
-
+                data = com.recv_msg( key.fileobj )
                 if data == None: # Socket closed
                     selector.unregister( key.fileobj )
                     key.fileobj.close()
                     print( 'Client removed' )
                     continue    
                 data = json.loads( data.decode( 'UTF-8' ) )
+                if 'command' in data:
+                    if data['command'] == 'keys':
+                        print(data['key'])
                 if data['init'] and data['op'] == 1:
                     #data ['init'] = False
                     id+=1
@@ -80,7 +86,7 @@ def dispatch( srv_socket ):
                     players_data[data['id']] = data
                 data = json.dumps( data )
                 data = data.encode( 'UTF-8' )
-                m.send_msg( key.fileobj, data )
+                com.send_mensage_encrypted( key.fileobj, data, private_key )
                 
 
 def main():

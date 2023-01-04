@@ -1,4 +1,15 @@
 import socket
+import json
+
+from Deck import Deck
+from cryptography_operations import my_asymmetric
+
+def send_mensage_encrypted( dst, msg, key ):
+    length = len(msg).to_bytes( 4, 'big' )# 4-byte integer, network byte order (Big Endian)
+    dst.send( length )
+    m = my_asymmetric.encrypt_msg(msg, key)
+    print(m, type(m))
+    dst.send( m )
 
 def send_msg( dst, msg ):
     length = len(msg).to_bytes( 4, 'big' )# 4-byte integer, network byte order (Big Endian)
@@ -15,6 +26,15 @@ def exact_recv( src, length ):
         data.extend( more_data )
     return data
 
+def receiv_message_encrypted( src ):
+    data = exact_recv( src, 4 ) # 4-byte integer, network byte order (Big Endian)
+    if data == None:
+        return None
+
+    length = int.from_bytes( data, 'big' )
+    encrypted_message = exact_recv( src, length )
+    return my_asymmetric.decrypt( encrypted_message )
+
 def recv_msg( src ):
     data = exact_recv( src, 4 ) # 4-byte integer, network byte order (Big Endian)
     if data == None:
@@ -22,3 +42,11 @@ def recv_msg( src ):
 
     length = int.from_bytes( data, 'big' )
     return exact_recv( src, length )
+
+def send_key(conn, key):
+    data = {'command': 'keys', 'key': key.__repr__() }
+    message = json.dumps(data).encode('UTF-8')
+    length = len(message).to_bytes( 4, 'big' )
+    print("sending key")
+    conn.send( length )
+    conn.send( message )

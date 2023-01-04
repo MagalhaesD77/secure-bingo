@@ -3,8 +3,9 @@ from Card  import Card
 import sys
 import socket
 import json
-import Comunication as m
+import Comunication as com
 import time
+from cryptography_operations import gen_asym_key
 
 def infoMsg():
     print("1 : Get the available numbers\n" + 
@@ -39,8 +40,8 @@ def msg_exg(s,message,data,type,op):
         message['op'] = op
         print("\nThe game has started...\n\n")
     
-    m.send_msg( s, json.dumps( message ).encode( 'UTF-8' ) )
-    data = m.recv_msg( s )
+    com.send_msg( s, json.dumps( message ).encode( 'UTF-8' ) )
+    data = com.receiv_message_encrypted( s )
     data = json.loads( data.decode( 'UTF-8' ) ) 
     return data
 
@@ -70,9 +71,14 @@ def improvedPrint(op,data):
 def coisas():
     message = {'card':[] , 'deck': [], 'type': 'c', 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'play' : False}
     
+    #Generate asymetric key
+    private_key, public_key = gen_asym_key.generate_asym_key()
+
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.connect( ( '127.0.0.1', int(sys.argv[1]) ) )
         infoMsg()
+        #send key to playing area
+        com.send_key(s, public_key)
         for line in sys.stdin:
             if line[0]=='0':
                 print("Terminar sessão...")
@@ -85,7 +91,7 @@ def coisas():
                 message = msg_exg(s,message,None,"init",1)
                 improvedPrint('1',message['numbers'])
             if line[:-1] == '2':
-                if not message['init'] :
+                if not message['init']:
                     print("\n You didn't initialized the game!\n")
                     infoMsg()
                     continue
@@ -100,7 +106,7 @@ def coisas():
                     continue
                 message = msg_exg(s,message,None,"start",3)
             if line[0] == '4':
-                if message['deck'] ==[] :
+                if message['deck'] ==[]:
                     print("\n The deck isn't available yet!\n")
                     infoMsg()
                     continue
