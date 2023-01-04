@@ -1,4 +1,5 @@
 import random
+
 class Card:
     def __init__(self,M,id):
         self.card = [0 for k in range(M)]

@@ -1,10 +1,9 @@
-#!/bin/python
 import logging
 import sys
 import socket
 import selectors
 import json
-import messages as m
+import Comunication as m
 
 logging.basicConfig(level=logging.DEBUG, filename='log.log', filemode='w', format=' %(asctime)s - %(levelname)s - %(message)s')
 logging.debug("fds")
@@ -53,7 +52,7 @@ def dispatch( srv_socket ):
                 data = json.loads( data.decode( 'UTF-8' ) )
                 if data['init'] and data['op'] == 1:
                     #data ['init'] = False
-                    id=id+1
+                    id+=1
                     socket_id[clt_socket]=id
                     id_socket[id]=clt_socket
                     data['numbers'] += numbers
@@ -96,5 +95,6 @@ def main():
             dispatch( s )
         except:
             s.close()
+
 if __name__ == '__main__':
     main()

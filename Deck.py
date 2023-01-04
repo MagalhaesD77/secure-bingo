@@ -1,4 +1,5 @@
 import random
+
 class Deck:
     def __init__(self,N):
         self.deck = [0 for k in range(N)]
