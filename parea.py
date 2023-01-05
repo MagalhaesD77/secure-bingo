@@ -13,6 +13,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography import x509
 import binascii
 
+from trusted_certificates import check_validity, get_trusted_certificates, check_if_trusted_certificate, get_trusted_chain
+
 logging.basicConfig(level=logging.DEBUG, filename='log.log', filemode='w', format=' %(asctime)s - %(levelname)s - %(message)s')
 logging.debug("fds")
 def win(deck,card):
@@ -68,16 +70,40 @@ def dispatch( srv_socket ):
                 data = json.loads( data.decode( 'UTF-8' ) )
                 if 'Method' in data.keys() and data['Method'] == 'Authentication':
                     #Proceder à verificação da autenticação
+                    print("Proceder à verificação")
                     cert_der = data['Certificate']
 
                     certificado = x509.load_der_x509_certificate(bytes(cert_der))
+                    print("Proceder à verificação")
 
                     #Validar o certificado
+                    if not check_validity(certificado):
+                        print("Given Certificate was not possible to validate")
+                        data = json.dumps( {"Error": "Given Certificate was not possible to validate"} )
+                        data = data.encode( 'UTF-8' )
+                        m.send_msg( key.fileobj, data )
 
+                    print("Proceder à verificação")
+                    
+                    trusted_certificates = get_trusted_certificates()
 
+                    print("Proceder à verificação")
 
+                    #Neste caso não vamos ter uma cadeia de verificações, pois não vamos receber uma cadeia de certificados por parte do cliente mas apenas uma
+                    if not check_if_trusted_certificate(certificado, {}, trusted_certificates):
+                        print("Server couldn't Validate Certificate")
+                        data = json.dumps( {"Error": "Given Certificate was not possible to validate"} )
+                        data = data.encode( 'UTF-8' )
+                        m.send_msg( key.fileobj, data )
+
+                    #O cliente foi verificado
                     client_public_key = certificado.public_bytes(encoding=serialization.Encoding.PEM)
-                    print(client_public_key)
+                    # print(client_public_key)
+                    print("Cliente verificado com sucesso")
+
+                    data = json.dumps( {"Success": "Certificado válido"} )
+                    data = data.encode( 'UTF-8' )
+                    m.send_msg( key.fileobj, data )
                     sys.exit(0)
 
 

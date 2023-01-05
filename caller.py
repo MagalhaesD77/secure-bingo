@@ -145,9 +145,10 @@ def coisas(username):
                 #Tenho o certificado em bytes, vou envia-lo diretamente, as mensagens é que vou encriptar com a chave privada, ver o digest e enviar
                 data = {'Method': 'Authentication', 'Certificate': cka_value}
                 m.send_msg( s, json.dumps( data ).encode( 'UTF-8' ) )
-                sys.exit(0)
                 data = m.recv_msg( s )
                 data = json.loads( data.decode( 'UTF-8' ) )
+                print(data)
+                sys.exit(0)
 
 
                 #Para obter o certificado apenas é necessário:
