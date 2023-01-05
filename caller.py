@@ -15,6 +15,7 @@ import PyKCS11
 from cryptography import x509
 import binascii
 from cryptography.hazmat.primitives import hashes
+from CC import connect_to_cc, send_certificate
 
 # def AES_Encrypt(file):
 #     key = os.urandom(32) #Colocar isto no main a seguir
@@ -101,7 +102,7 @@ def improvedPrint(op,data):
         print("+======================================================================+\n\n")
 
    
-def coisas(username):
+def coisas(pin, username):
     message = {'card':[] , 'deck': [], 'type': 'c', 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'play' : False}
     key = None
     
@@ -120,98 +121,28 @@ def coisas(username):
                     infoMsg()
                     continue
 
-                pkcs11 = PyKCS11.PyKCS11Lib()
-                lib = '/usr/lib/x86_64-linux-gnu/pkcs11/opensc-pkcs11.so'
-                pkcs11.load(lib)
-                slots = pkcs11.getSlotList(tokenPresent=True)
-                # print("slots:", slots)
-                slot = slots[0]    #Aqui tenho de ver uma forma de escolher o cc sem ser hard coded
-
-                #Ligar-me à sessão do cc
-                session = pkcs11.openSession(slot)
-                session.login('3247')
-                    
-                #Preciso de me autenticar, para já vou experimentar com as chaves dos ficheiros
-                # certificado = b"Isto deveria ser o certificado"   #Aqui tenho de arranjar forma de aceder ao cert do cartão de cidadão
-
-                cert = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_CERTIFICATE)])[0]
-                cka_value, cka_id = session.getAttributeValue(cert, [PyKCS11.CKA_VALUE, PyKCS11.CKA_ID])
-                cert_der = bytes(cka_value)
-
-                certificado = x509.load_der_x509_certificate(cert_der)
-                client_public_key = certificado.public_bytes(encoding=serialization.Encoding.PEM)
-                # print(client_public_key)
+                session = connect_to_cc(pin)
+                cka_value = send_certificate(session)
 
                 #Tenho o certificado em bytes, vou envia-lo diretamente, as mensagens é que vou encriptar com a chave privada, ver o digest e enviar
                 data = {'Method': 'Authentication', 'Certificate': cka_value}
                 m.send_msg( s, json.dumps( data ).encode( 'UTF-8' ) )
                 data = m.recv_msg( s )
                 data = json.loads( data.decode( 'UTF-8' ) )
-                print(data)
-                sys.exit(0)
-
-
-                #Para obter o certificado apenas é necessário:
-                # certificado = x509.load_der_x509_certificate(cert_der)
-
-                # certificado.public_key = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PUBLIC_KEY)])[0]
-                # print(certificado.fingerprint(hashes.SHA256()))
-                # print(certificado.fingerprint())
-
-
-                # cert_obj = session.findObjects([
-                #   (PyKCS11.CKA_CLASS, PyKCS11.CKO_CERTIFICATE),
-                #   (PyKCS11.CKA_LABEL, 'CITIZEN AUTHENTICATION CERTIFICATE')
-                #   ])[0]
-                # certificado = bytes(cert_obj.to_dict()['CKA_VALUE'])
-                # print(certificado)
-
-                # mechanism = PyKCS11.Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None)
-
-                #Mais uma vez estou a utilizar uma private key random, mas preciso de utilizar a do cartão de cidadão
-                # private_key = session.findObjects(priv_search_tmpl)[0]
-
-                # Neste caso vou precisar de assinar o certificado do cc com a private key do cc
-                # privKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PRIVATE_KEY)])[0]
-                # pubKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PUBLIC_KEY)])[0]
-
-                # signature = bytes(session.sign(privKey, certificado, mechanism))
-                # print("\nsignature: {}".format(signature))
-
                 
-                
-                # cert_data = binascii.hexlify(signature)
-                # print("signature: ", cert_data)
-
-                #Mais uma vez cc
-                # pubKey = privKey.public_key()
-
-                # result = session.verify(pubKey, cert_der, signature, mechanism)
-                # print("\nVerified:", result)
-
-                print("Sucesso")
-                sys.exit(0)
-
-                #isto depois tenho de repitir no lado do servidor para poder confirmar
-                # result = session.verify(pubKey, binascii.unhexlify(certificado), signature, mechanism)
-                # result = pubKey.verify(signature, digest, PKCS1v15(), SHA1())
-
-                #Enviar uma mensagem com a signature, o digest e a pubkey
-                # message = {'Method': 'Authentication', 'signature': signature, 'digest': digest, 'pubkey': pubKey}
-
-                m.send_msg( s, json.dumps( message ).encode( 'UTF-8' ) )
-                data = m.recv_msg( s )
-                data = json.loads( data.decode( 'UTF-8' ) )
                 if 'Error' in data.keys():
                     print(data['Error'])
                     sys.exit(0)
 
+                print(data)
+                sys.exit(0)
                 #Pedir e receber os números
                 message = msg_exg(s,message,None,"init",1)
                 if 'Error' in message.keys():
                     print(message['Error'])
                     sys.exit(0)
                 improvedPrint('1',message['numbers'])
+
             if line[:-1] == '2':
                 if not message['init'] :
                     print("\n You didn't initialized the game!\n")
@@ -240,8 +171,9 @@ def main():
     if len(sys.argv) != 2:
         print( 'Usage: %s port' % (sys.argv[0]) )
         sys.exit( 1 )
-    username = input("Insert your username")
-    coisas(username)
+    pin = input("Insert card Authentication Pin: ")
+    username = "username"
+    coisas(pin, username)
             
 if __name__ == '__main__':
     main()

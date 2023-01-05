@@ -70,15 +70,13 @@ def dispatch( srv_socket ):
                 data = json.loads( data.decode( 'UTF-8' ) )
                 if 'Method' in data.keys() and data['Method'] == 'Authentication':
                     #Proceder à verificação da autenticação
-                    cert_der = data['Certificate']
+                    cka_value = data['Certificate']
 
-                    certificado = x509.load_der_x509_certificate(bytes(cert_der))
+                    certificado = x509.load_der_x509_certificate(bytes(cka_value))
 
                     #Validar o certificado
                     if not check_validity(certificado):
-                        print("Given Certificate was not possible to validate")
-                        data = json.dumps( {"Error": "Given Certificate was not possible to validate"} )
-                        data = data.encode( 'UTF-8' )
+                        data = json.dumps( {"Error": "Given Certificate in not valid to this date"} ).encode( 'UTF-8' )
                         m.send_msg( key.fileobj, data )
                         continue
 
@@ -89,11 +87,8 @@ def dispatch( srv_socket ):
 
 
                     #Neste caso não vamos ter uma cadeia de verificações, pois não vamos receber uma cadeia de certificados por parte do cliente mas apenas uma
-                    print("Verificar a validade")
                     if not check_if_trusted_certificate(certificado, middle_certificates, trusted_certificates):
-                        print("Server couldn't Validate Certificate")
-                        data = json.dumps( {"Error": "Given Certificate was not possible to validate"} )
-                        data = data.encode( 'UTF-8' )
+                        data = json.dumps( {"Error": "Certificate was not validated"} ).encode( 'UTF-8' )
                         m.send_msg( key.fileobj, data )
                         continue
 
@@ -103,8 +98,7 @@ def dispatch( srv_socket ):
                     print("Cliente verificado com sucesso")
 
                     #O cliente foi verificado, portanto vou mandar uma mensagem encriptada com a pubkey dele de forma a que apenas ele possa ler
-                    data = json.dumps( {"Success": "Certificado válido"} )
-                    data = data.encode( 'UTF-8' )
+                    data = json.dumps( {"Success": "Certificado válido"} ).encode( 'UTF-8' )
                     m.send_msg( key.fileobj, data )
                     sys.exit(0)
 
