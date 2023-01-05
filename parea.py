@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography import x509
 import binascii
 
-from trusted_certificates import check_validity, get_trusted_certificates, check_if_trusted_certificate, get_trusted_chain
+from trusted_certificates import check_validity, get_trusted_certificates, check_if_trusted_certificate, get_trusted_chain, get_middle_certificates
 
 logging.basicConfig(level=logging.DEBUG, filename='log.log', filemode='w', format=' %(asctime)s - %(levelname)s - %(message)s')
 logging.debug("fds")
@@ -70,11 +70,9 @@ def dispatch( srv_socket ):
                 data = json.loads( data.decode( 'UTF-8' ) )
                 if 'Method' in data.keys() and data['Method'] == 'Authentication':
                     #Proceder à verificação da autenticação
-                    print("Proceder à verificação")
                     cert_der = data['Certificate']
 
                     certificado = x509.load_der_x509_certificate(bytes(cert_der))
-                    print("Proceder à verificação")
 
                     #Validar o certificado
                     if not check_validity(certificado):
@@ -82,25 +80,29 @@ def dispatch( srv_socket ):
                         data = json.dumps( {"Error": "Given Certificate was not possible to validate"} )
                         data = data.encode( 'UTF-8' )
                         m.send_msg( key.fileobj, data )
+                        continue
 
-                    print("Proceder à verificação")
                     
+                    # openssl x509 -inform der -in certificate.cer -out certificate.pem este comando serviu para fazer a conversão do tipo de ficheiro dos certificados
                     trusted_certificates = get_trusted_certificates()
+                    middle_certificates = get_middle_certificates()
 
-                    print("Proceder à verificação")
 
                     #Neste caso não vamos ter uma cadeia de verificações, pois não vamos receber uma cadeia de certificados por parte do cliente mas apenas uma
-                    if not check_if_trusted_certificate(certificado, {}, trusted_certificates):
+                    print("Verificar a validade")
+                    if not check_if_trusted_certificate(certificado, middle_certificates, trusted_certificates):
                         print("Server couldn't Validate Certificate")
                         data = json.dumps( {"Error": "Given Certificate was not possible to validate"} )
                         data = data.encode( 'UTF-8' )
                         m.send_msg( key.fileobj, data )
+                        continue
 
                     #O cliente foi verificado
                     client_public_key = certificado.public_bytes(encoding=serialization.Encoding.PEM)
                     # print(client_public_key)
                     print("Cliente verificado com sucesso")
 
+                    #O cliente foi verificado, portanto vou mandar uma mensagem encriptada com a pubkey dele de forma a que apenas ele possa ler
                     data = json.dumps( {"Success": "Certificado válido"} )
                     data = data.encode( 'UTF-8' )
                     m.send_msg( key.fileobj, data )

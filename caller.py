@@ -129,7 +129,7 @@ def coisas(username):
 
                 #Ligar-me à sessão do cc
                 session = pkcs11.openSession(slot)
-                session.login('1111')
+                session.login('3247')
                     
                 #Preciso de me autenticar, para já vou experimentar com as chaves dos ficheiros
                 # certificado = b"Isto deveria ser o certificado"   #Aqui tenho de arranjar forma de aceder ao cert do cartão de cidadão
@@ -140,7 +140,7 @@ def coisas(username):
 
                 certificado = x509.load_der_x509_certificate(cert_der)
                 client_public_key = certificado.public_bytes(encoding=serialization.Encoding.PEM)
-                print(client_public_key)
+                # print(client_public_key)
 
                 #Tenho o certificado em bytes, vou envia-lo diretamente, as mensagens é que vou encriptar com a chave privada, ver o digest e enviar
                 data = {'Method': 'Authentication', 'Certificate': cka_value}
