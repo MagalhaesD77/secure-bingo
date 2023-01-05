@@ -11,8 +11,11 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.backends import default_backend as db
 from cryptography.hazmat.primitives.hashes import SHA1, Hash
 from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
+from cryptography.hazmat.primitives import serialization
 import PyKCS11
+from cryptography import x509
 import binascii
+from cryptography.hazmat.primitives import hashes
 
 # def AES_Encrypt(file):
 #     key = os.urandom(32) #Colocar isto no main a seguir
@@ -127,48 +130,80 @@ def coisas(username):
                 lib = '/usr/lib/x86_64-linux-gnu/pkcs11/opensc-pkcs11.so'
                 pkcs11.load(lib)
                 slots = pkcs11.getSlotList(tokenPresent=True)
-                slot = 0    #Aqui tenho de ver uma forma de escolher o cc sem ser hard coded
+                # print("slots:", slots)
+                slot = slots[0]    #Aqui tenho de ver uma forma de escolher o cc sem ser hard coded
 
                 #Ligar-me à sessão do cc
                 session = pkcs11.openSession(slot)
-
+                session.login('3247')
+                    
                 #Preciso de me autenticar, para já vou experimentar com as chaves dos ficheiros
-                certificado = "Isto deveria ser o certificado"   #Aqui tenho de arranjar forma de aceder ao cert do cartão de cidadão
+                # certificado = b"Isto deveria ser o certificado"   #Aqui tenho de arranjar forma de aceder ao cert do cartão de cidadão
+
+                cert = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_CERTIFICATE)])[0]
+                cka_value, cka_id = session.getAttributeValue(cert, [PyKCS11.CKA_VALUE, PyKCS11.CKA_ID])
+                cert_der = bytes(cka_value)
+
+                certificado = x509.load_der_x509_certificate(cert_der)
+                client_public_key = certificado.public_bytes(encoding=serialization.Encoding.PEM)
+                # print(client_public_key)
+
+                #Tenho o certificado em bytes, vou envia-lo diretamente, as mensagens é que vou encriptar com a chave privada, ver o digest e enviar
+                data = {'Method': 'Authentication', 'Certificate': cka_value}
+                m.send_msg( s, json.dumps( data ).encode( 'UTF-8' ) )
+                data = m.recv_msg( s )
+                data = json.loads( data.decode( 'UTF-8' ) )
+                print(data)
+                sys.exit(0)
+
+
+                #Para obter o certificado apenas é necessário:
+                # certificado = x509.load_der_x509_certificate(cert_der)
+
+                # certificado.public_key = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PUBLIC_KEY)])[0]
+                # print(certificado.fingerprint(hashes.SHA256()))
+                # print(certificado.fingerprint())
+
+
                 # cert_obj = session.findObjects([
                 #   (PyKCS11.CKA_CLASS, PyKCS11.CKO_CERTIFICATE),
                 #   (PyKCS11.CKA_LABEL, 'CITIZEN AUTHENTICATION CERTIFICATE')
                 #   ])[0]
-                # cert_der_data = bytes(cert_obj.to_dict()['CKA_VALUE'])
-                md = Hash(SHA1(), backend=db())
-                md.update(bytes(certificado, encoding='UTF-8'))
-                digest = md.finalize()
+                # certificado = bytes(cert_obj.to_dict()['CKA_VALUE'])
+                # print(certificado)
 
-                mechanism = PyKCS11.Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None) 
+                # mechanism = PyKCS11.Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None)
 
                 #Mais uma vez estou a utilizar uma private key random, mas preciso de utilizar a do cartão de cidadão
                 # private_key = session.findObjects(priv_search_tmpl)[0]
-                privKey = rsa.generate_private_key(
-                public_exponent=65537,  #This should be 65537 unless you have you specific reason, this indicates what one mathematical property of the key generation will be
-                key_size=2048,  # Currently 1024 and below are considered breakable, the defaults are 2048 and 4096
-                )
 
-                #Neste caso vou precisar de assinar o certificado do cc com a private key do cc
-                signature = bytes(session.sign(privKey, certificado, mechanism))
-                print("\nsignature: {}".format(binascii.hexlify(bytearray(signature))))
+                # Neste caso vou precisar de assinar o certificado do cc com a private key do cc
+                # privKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PRIVATE_KEY)])[0]
+                # pubKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PUBLIC_KEY)])[0]
+
+                # signature = bytes(session.sign(privKey, certificado, mechanism))
+                # print("\nsignature: {}".format(signature))
+
+                
                 
                 # cert_data = binascii.hexlify(signature)
                 # print("signature: ", cert_data)
 
                 #Mais uma vez cc
-                # pubKey = session.findObjects(pub_search_tmpl)[0]
-                pubKey = privKey.public_key()
+                # pubKey = privKey.public_key()
+
+                # result = session.verify(pubKey, cert_der, signature, mechanism)
+                # print("\nVerified:", result)
+
+                print("Sucesso")
+                sys.exit(0)
 
                 #isto depois tenho de repitir no lado do servidor para poder confirmar
                 # result = session.verify(pubKey, binascii.unhexlify(certificado), signature, mechanism)
-                result = pubKey.verify(signature, digest, PKCS1v15(), SHA1())
+                # result = pubKey.verify(signature, digest, PKCS1v15(), SHA1())
 
                 #Enviar uma mensagem com a signature, o digest e a pubkey
-                message = {'Method': 'Authentication', 'signature': signature, 'digest': digest, 'pubkey': pubKey}
+                # message = {'Method': 'Authentication', 'signature': signature, 'digest': digest, 'pubkey': pubKey}
 
                 com.send_msg( s, json.dumps( message ).encode( 'UTF-8' ) )
                 data = com.recv_msg( s )

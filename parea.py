@@ -9,7 +9,12 @@ from cryptography_operations import gen_asym_key
 from cryptography.hazmat.backends import default_backend as db
 from cryptography.hazmat.primitives.hashes import SHA1, Hash
 from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography import x509
 import binascii
+
+from trusted_certificates import check_validity, get_trusted_certificates, check_if_trusted_certificate, get_trusted_chain, get_middle_certificates
 
 logging.basicConfig(level=logging.DEBUG, filename='log.log', filemode='w', format=' %(asctime)s - %(levelname)s - %(message)s')
 logging.debug("fds")
@@ -27,6 +32,7 @@ def dispatch( srv_socket ):
     players_data = dict()
     socket_id = dict()
     id_socket = dict()
+    keys_id = dict()
     cards= dict()
 
     id=0
@@ -68,20 +74,79 @@ def dispatch( srv_socket ):
                 data = json.loads( data.decode( 'UTF-8' ) )
                 if 'Method' in data.keys() and data['Method'] == 'Authentication':
                     #Proceder à verificação da autenticação
-                    signature = data['signature']
-                    digest = data['digest']
-                    pubKey = data['pubkey']
+                    cert_der = data['Certificate']
 
-                    result = pubKey.verify(signature, digest, PKCS1v15(), SHA1())
+                    certificado = x509.load_der_x509_certificate(bytes(cert_der))
 
-                    if result == False:
-                        data = json.dumps( {"Error": "It was not possible to authenticate the user"} )
+                    #Validar o certificado
+                    if not check_validity(certificado):
+                        print("Given Certificate was not possible to validate")
+                        data = json.dumps( {"Error": "Given Certificate was not possible to validate"} )
+                        data = data.encode( 'UTF-8' )
+                        m.send_msg( key.fileobj, data )
+                        continue
+
+                    
+                    # openssl x509 -inform der -in certificate.cer -out certificate.pem este comando serviu para fazer a conversão do tipo de ficheiro dos certificados
+                    trusted_certificates = get_trusted_certificates()
+                    middle_certificates = get_middle_certificates()
+
+
+                    #Neste caso não vamos ter uma cadeia de verificações, pois não vamos receber uma cadeia de certificados por parte do cliente mas apenas uma
+                    print("Verificar a validade")
+                    if not check_if_trusted_certificate(certificado, middle_certificates, trusted_certificates):
+                        print("Server couldn't Validate Certificate")
+                        data = json.dumps( {"Error": "Given Certificate was not possible to validate"} )
                         data = data.encode( 'UTF-8' )
                         com.send_msg( key.fileobj, data )
                         continue
 
-                    cert_data = binascii.hexlify(signature)
-                    print(cert_data)
+                    #O cliente foi verificado
+                    client_public_key = certificado.public_bytes(encoding=serialization.Encoding.PEM)
+                    # print(client_public_key)
+                    print("Cliente verificado com sucesso")
+
+                    #O cliente foi verificado, portanto vou mandar uma mensagem encriptada com a pubkey dele de forma a que apenas ele possa ler
+                    data = json.dumps( {"Success": "Certificado válido"} )
+                    data = data.encode( 'UTF-8' )
+                    m.send_msg( key.fileobj, data )
+                    sys.exit(0)
+
+
+                    #Agora que confio nele vou gerar uma private e public keys para poder falar com o cliente de forma encriptada
+                    private_key = rsa.generate_private_key(
+                        public_exponent=65537,
+                        key_size=2048,
+                    )
+                    #key vai ser a minha chave privada
+                    key = private_key.private_bytes(
+                        encoding=serialization.Encoding.PEM,
+                        format=serialization.PrivateFormat.TraditionalOpenSSL,
+                        encryption_algorithm=serialization.NoEncryption()
+                    )
+
+                    # Gerar a chave publica através da chave privada
+                    public_key = private_key.public_key()
+
+                    # Serializar a public key para guardar num ficheiro
+                    pem = public_key.public_bytes(
+                        encoding=serialization.Encoding.PEM,
+                        format=serialization.PublicFormat.SubjectPublicKeyInfo
+                    )
+
+
+                    # print("Public Key certificado:", certificado.public_bytes(encoding=serialization.Encoding.PEM))
+
+                    # result = pubKey.verify(signature, digest, PKCS1v15(), SHA1())
+
+                    # if result == False:
+                    #     data = json.dumps( {"Error": "It was not possible to authenticate the user"} )
+                    #     data = data.encode( 'UTF-8' )
+                    #     m.send_msg( key.fileobj, data )
+                    #     continue
+
+                    # cert_data = binascii.hexlify(signature)
+                    # print(cert_data)
                     # cert = x509.load_der_x509_certificate(cert_data, backend=db())
 
                     #Com isto vou então proceder à verificação do certificado

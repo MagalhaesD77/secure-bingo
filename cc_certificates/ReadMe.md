@@ -1,0 +1,2 @@
+Pelo menos os Final PEM têm de ser colocados na pasta ```/etc/ssl/certs"``` do linux, de forma a que a verificação de jogador funcione.
+Outra forma é alterar a variável ```path``` da função ```get_trusted_certificates()``` para utilizar o caminho relativo para a pasta ```Final PEM```, deve ser algo como ```cc_certificates/Final PEM``` no ficheiro ```trusted_certificates.py```.
