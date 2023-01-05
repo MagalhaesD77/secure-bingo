@@ -30,10 +30,8 @@ def receiv_message_encrypted( src ):
     data = exact_recv( src, 4 ) # 4-byte integer, network byte order (Big Endian)
     if data == None:
         return None
-
     length = int.from_bytes( data, 'big' )
-    encrypted_message = exact_recv( src, length )
-    return my_asymmetric.decrypt( encrypted_message )
+    return exact_recv( src, length )
 
 def recv_msg( src ):
     data = exact_recv( src, 4 ) # 4-byte integer, network byte order (Big Endian)
@@ -44,7 +42,7 @@ def recv_msg( src ):
     return exact_recv( src, length )
 
 def send_key(conn, key):
-    data = {'command': 'keys', 'key': key.__repr__() }
+    data = {'command': 'keys', 'key': repr(key) }
     message = json.dumps(data).encode('UTF-8')
     length = len(message).to_bytes( 4, 'big' )
     print("sending key")

@@ -4,7 +4,7 @@ import socket
 import selectors
 import json
 import Comunication as com
-from cryptography_operations import gen_asym_key
+from cryptography_operations import gen_asym_key, my_asymmetric
 
 logging.basicConfig(level=logging.DEBUG, filename='log.log', filemode='w', format=' %(asctime)s - %(levelname)s - %(message)s')
 logging.debug("fds")
@@ -19,6 +19,7 @@ def dispatch( srv_socket ):
     socket_id = dict()
     cards= dict()
     id_socket = dict()
+    users_keys = dict()
     seq = 0
     id=0
     start = False
@@ -53,9 +54,17 @@ def dispatch( srv_socket ):
                     print( 'Client removed' )
                     continue    
                 data = json.loads( data.decode( 'UTF-8' ) )
+                if 'digest' in data:
+                    #for a verificar para todas as chaves conhecidas
+                    content = json.dumps(data['data']).encode('UTF-8')
+                    print(data['digest'], type( data['digest'])) 
+                    result = my_asymmetric.verify_signiture(users_keys['c'], content, bytes(data['digest'], 'utf-8'))
+                    print("signature result:", result)
+                    continue
                 if 'command' in data:
                     if data['command'] == 'keys':
-                        print(data['key'])
+                        users_keys['c'] = my_asymmetric.bytes_to_key( data['key'] )
+                        continue
                 if data['init'] and data['op'] == 1:
                     #data ['init'] = False
                     id+=1
@@ -84,9 +93,14 @@ def dispatch( srv_socket ):
                 if data['type'] == 'p' and data['op'] ==5:
                     data['deck'] = deck
                     players_data[data['id']] = data
-                data = json.dumps( data )
-                data = data.encode( 'UTF-8' )
-                com.send_mensage_encrypted( key.fileobj, data, private_key )
+                if data['type'] == 'p':
+                    data = json.dumps( data )
+                    data = data.encode( 'UTF-8' )
+                    com.send_msg( key.fileobj, data )
+                if data['type'] == 'c':
+                    data = json.dumps( data )
+                    data = data.encode( 'UTF-8' )
+                    com.send_mensage_encrypted( key.fileobj, data, users_keys['c'] )
                 
 
 def main():
@@ -97,6 +111,7 @@ def main():
     with socket.socket( socket.AF_INET, socket.SOCK_STREAM ) as s:
         s.bind( ('0.0.0.0', int(sys.argv[1]) ) )
         s.listen()
+        dispatch( s )
         try:
             dispatch( s )
         except:

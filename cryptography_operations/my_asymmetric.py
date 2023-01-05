@@ -4,6 +4,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
+from cryptography import exceptions as crypt_ex
 
 
 def encrypt_msg(message, key):
@@ -24,6 +25,22 @@ def sign_msg(message, key):
         ),
         hashes.SHA256()
     )
+
+def verify_signiture(key, message, signature):
+    try:
+        key.verify(
+        signature,
+        message,
+        padding.PSS(
+            mgf=padding.MGF1(hashes.SHA256()),
+            salt_length=padding.PSS.MAX_LENGTH
+        ),
+        hashes.SHA256()
+        )
+    except crypt_ex.InvalidSignature:
+        print("m", message, " sig", signature)
+        return False
+    return True
 
 def encrypt(file_name, encrypted_name, key_file_name):
 
@@ -48,17 +65,19 @@ def encrypt(file_name, encrypted_name, key_file_name):
     filestore.close()
 
 
-def decrypt(message):
+def bytes_to_key(key_bytes):
+    #print(key_bytes)
     with open("pub.pem", "rb") as key_file:
-        key = serialization.load_pem_public_key(
+        public_key = serialization.load_pem_public_key(
             key_file.read()
         )
+    return public_key
+
+def decrypt(message, key):
     return key.decrypt(
         message,
         PKCS1v15()
     )
-
-
 
 def old_decrypt(encrypted_file_name, file_name, key_file_name):
 
