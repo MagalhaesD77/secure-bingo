@@ -81,6 +81,10 @@ def dispatch( srv_socket ):
                     # cert = x509.load_der_x509_certificate(cert_data, backend=db())
 
                     #Com isto vou então proceder à verificação do certificado
+                    data = json.dumps( {"Error": "It was possible, but still testing"} )
+                    data = data.encode( 'UTF-8' )
+                    m.send_msg( key.fileobj, data )
+                    continue
 
 
 
