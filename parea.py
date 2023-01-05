@@ -6,6 +6,11 @@ import json
 import Comunication as com
 from cryptography_operations import gen_asym_key
 
+from cryptography.hazmat.backends import default_backend as db
+from cryptography.hazmat.primitives.hashes import SHA1, Hash
+from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
+import binascii
+
 logging.basicConfig(level=logging.DEBUG, filename='log.log', filemode='w', format=' %(asctime)s - %(levelname)s - %(message)s')
 logging.debug("fds")
 def win(deck,card):
@@ -13,13 +18,17 @@ def win(deck,card):
 
 def dispatch( srv_socket ):
     selector = selectors.DefaultSelector()
-    numbers = [k for k in range(105)]
+
+    N = 105
+    numbers = [k for k in range(1, N+1)]
+
     deck = []
+
     players_data = dict()
     socket_id = dict()
-    cards= dict()
     id_socket = dict()
-    seq = 0
+    cards= dict()
+
     id=0
     start = False
     srv_socket.setblocking( False )
@@ -41,7 +50,8 @@ def dispatch( srv_socket ):
                 # Add it to the sockets under scrutiny
                 selector.register( clt_socket, selectors.EVENT_READ, data=None )
                 
-                print( 'Client added', clt_socket)
+                print( 'Client added:', clt_socket)
+            # Client data is available for reading
 
 
             # Client data is available for reading
@@ -50,20 +60,60 @@ def dispatch( srv_socket ):
                 if data == None: # Socket closed
                     selector.unregister( key.fileobj )
                     key.fileobj.close()
-                    print( 'Client removed' )
+                    delete_id = socket_id.pop(key.fileobj)
+                    id_socket.pop(delete_id)
+                    print('Client Removed:', key.fileobj)
+                    # print( 'Client removed' )
                     continue    
                 data = json.loads( data.decode( 'UTF-8' ) )
-                if 'command' in data:
-                    if data['command'] == 'keys':
-                        print(data['key'])
+                if 'Method' in data.keys() and data['Method'] == 'Authentication':
+                    #Proceder à verificação da autenticação
+                    signature = data['signature']
+                    digest = data['digest']
+                    pubKey = data['pubkey']
+
+                    result = pubKey.verify(signature, digest, PKCS1v15(), SHA1())
+
+                    if result == False:
+                        data = json.dumps( {"Error": "It was not possible to authenticate the user"} )
+                        data = data.encode( 'UTF-8' )
+                        com.send_msg( key.fileobj, data )
+                        continue
+
+                    cert_data = binascii.hexlify(signature)
+                    print(cert_data)
+                    # cert = x509.load_der_x509_certificate(cert_data, backend=db())
+
+                    #Com isto vou então proceder à verificação do certificado
+                    data = json.dumps( {"Error": "It was possible, but still testing"} )
+                    data = data.encode( 'UTF-8' )
+                    com.send_msg( key.fileobj, data )
+                    continue
+
+
+
                 if data['init'] and data['op'] == 1:
+                    print("\n\nData:", data,"\n\n")
                     #data ['init'] = False
-                    id+=1
-                    socket_id[clt_socket]=id
-                    id_socket[id]=clt_socket
-                    data['numbers'] += numbers
+                    if data['type'] != 'c':
+                        id+=1
+                        socket_id[clt_socket]=id
+                        id_socket[id]=clt_socket
+                    else:
+                        if 0 in id_socket.keys():
+                            data = json.dumps( {"Error": "Caller already exists"} )
+                            data = data.encode( 'UTF-8' )
+                            com.send_msg( key.fileobj, data )
+                            continue
+
+                        socket_id[clt_socket]=0
+                        id_socket[0]=clt_socket
+                        print(id_socket)
+
+                    data['numbers'] = numbers
                     data['id'] = socket_id[clt_socket]
                     players_data[data['id']] = data
+                        
                 if data['op'] == 2 and data['type'] == 'p':
                     cards[data['id']] =  data['card']
                     players_data[data['id']] = data
@@ -95,6 +145,7 @@ def main():
         sys.exit( 1 )
 
     with socket.socket( socket.AF_INET, socket.SOCK_STREAM ) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind( ('0.0.0.0', int(sys.argv[1]) ) )
         s.listen()
         try:
