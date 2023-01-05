@@ -71,6 +71,7 @@ def coisas():
     message = {'card':[] , 'deck': [] , 'type': 'p', 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'play' : False}
     
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.connect( ( '127.0.0.1', int(sys.argv[1]) ) )
         infoMsg()
         for line in sys.stdin:
