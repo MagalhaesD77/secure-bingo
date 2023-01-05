@@ -8,6 +8,9 @@ import Comunication as m
 from cryptography.hazmat.backends import default_backend as db
 from cryptography.hazmat.primitives.hashes import SHA1, Hash
 from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography import x509
 import binascii
 
 logging.basicConfig(level=logging.DEBUG, filename='log.log', filemode='w', format=' %(asctime)s - %(levelname)s - %(message)s')
@@ -26,6 +29,7 @@ def dispatch( srv_socket ):
     players_data = dict()
     socket_id = dict()
     id_socket = dict()
+    keys_id = dict()
     cards= dict()
 
     id=0
@@ -64,20 +68,53 @@ def dispatch( srv_socket ):
                 data = json.loads( data.decode( 'UTF-8' ) )
                 if 'Method' in data.keys() and data['Method'] == 'Authentication':
                     #Proceder à verificação da autenticação
-                    signature = data['signature']
-                    digest = data['digest']
-                    pubKey = data['pubkey']
+                    cert_der = data['Certificate']
 
-                    result = pubKey.verify(signature, digest, PKCS1v15(), SHA1())
+                    certificado = x509.load_der_x509_certificate(bytes(cert_der))
 
-                    if result == False:
-                        data = json.dumps( {"Error": "It was not possible to authenticate the user"} )
-                        data = data.encode( 'UTF-8' )
-                        m.send_msg( key.fileobj, data )
-                        continue
+                    #Validar o certificado
 
-                    cert_data = binascii.hexlify(signature)
-                    print(cert_data)
+
+
+                    client_public_key = certificado.public_bytes(encoding=serialization.Encoding.PEM)
+                    print(client_public_key)
+                    sys.exit(0)
+
+
+                    #Agora que confio nele vou gerar uma private e public keys para poder falar com o cliente de forma encriptada
+                    private_key = rsa.generate_private_key(
+                        public_exponent=65537,
+                        key_size=2048,
+                    )
+                    #key vai ser a minha chave privada
+                    key = private_key.private_bytes(
+                        encoding=serialization.Encoding.PEM,
+                        format=serialization.PrivateFormat.TraditionalOpenSSL,
+                        encryption_algorithm=serialization.NoEncryption()
+                    )
+
+                    # Gerar a chave publica através da chave privada
+                    public_key = private_key.public_key()
+
+                    # Serializar a public key para guardar num ficheiro
+                    pem = public_key.public_bytes(
+                        encoding=serialization.Encoding.PEM,
+                        format=serialization.PublicFormat.SubjectPublicKeyInfo
+                    )
+
+
+                    # print("Public Key certificado:", certificado.public_bytes(encoding=serialization.Encoding.PEM))
+
+                    # result = pubKey.verify(signature, digest, PKCS1v15(), SHA1())
+
+                    # if result == False:
+                    #     data = json.dumps( {"Error": "It was not possible to authenticate the user"} )
+                    #     data = data.encode( 'UTF-8' )
+                    #     m.send_msg( key.fileobj, data )
+                    #     continue
+
+                    # cert_data = binascii.hexlify(signature)
+                    # print(cert_data)
                     # cert = x509.load_der_x509_certificate(cert_data, backend=db())
 
                     #Com isto vou então proceder à verificação do certificado
