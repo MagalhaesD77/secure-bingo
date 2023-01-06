@@ -20,6 +20,16 @@ logging.debug("fds")
 def win(deck,card):
     return all([k in deck for k in card])
 
+
+def remove_client(selector, key, socket_id, id_socket):
+    selector.unregister( key.fileobj )
+    key.fileobj.close()
+    delete_id = socket_id.pop(key.fileobj, None)
+    if delete_id != None:
+        id_socket.pop(delete_id)
+    print('Client Removed:', key.fileobj)
+    
+
 def dispatch( srv_socket ):
     selector = selectors.DefaultSelector()
 
@@ -43,6 +53,7 @@ def dispatch( srv_socket ):
         ##print( 'Select' )
         events = selector.select( timeout=None )
         for key, mask in events:
+            print("Received something")
 
             # Check for a new client connection
 
@@ -60,13 +71,9 @@ def dispatch( srv_socket ):
                 data = m.recv_msg( key.fileobj )
 
                 if data == None: # Socket closed
-                    selector.unregister( key.fileobj )
-                    key.fileobj.close()
-                    delete_id = socket_id.pop(key.fileobj)
-                    id_socket.pop(delete_id)
-                    print('Client Removed:', key.fileobj)
-                    # print( 'Client removed' )
+                    remove_client(selector, key, socket_id, id_socket)
                     continue    
+
                 data = json.loads( data.decode( 'UTF-8' ) )
                 if 'Method' in data.keys() and data['Method'] == 'Authentication':
                     #Proceder à verificação da autenticação
@@ -95,9 +102,11 @@ def dispatch( srv_socket ):
                     #O cliente foi verificado
                     client_public_key = certificado.public_bytes(encoding=serialization.Encoding.PEM)
                     # print(client_public_key)
-                    print("Cliente verificado com sucesso")
+                    # print("Cliente verificado com sucesso")
 
                     #O cliente foi verificado, portanto vou mandar uma mensagem encriptada com a pubkey dele de forma a que apenas ele possa ler
+                    data = {"Success": "Certificado válido"}
+
                     data = json.dumps( {"Success": "Certificado válido"} ).encode( 'UTF-8' )
                     m.send_msg( key.fileobj, data )
                     sys.exit(0)
