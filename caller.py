@@ -43,7 +43,7 @@ def msg_exg(s,message,data,type,op, private_key):
     message_bytes = json.dumps( message ).encode( "UTF-8" )
     print("Message to sign", message_bytes)
     signature = my_asymmetric.sign_msg(message_bytes, private_key)
-    print("signed", signature)
+    print("signed", type(signature))
     com.send_msg( s,  json.dumps( {"data": message, "digest": str(signature) } ).encode("UTF-8"))
     data_encrypted = com.receiv_message_encrypted( s )
     print(data_encrypted, private_key)
