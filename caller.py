@@ -14,8 +14,11 @@ from cryptography.hazmat.primitives import serialization
 import PyKCS11
 from cryptography import x509
 import binascii
+from PyKCS11 import *
 from cryptography.hazmat.primitives import hashes
 from CC import connect_to_cc, send_certificate
+from ast import literal_eval
+from Comunication import create_key
 
 # def AES_Encrypt(file):
 #     key = os.urandom(32) #Colocar isto no main a seguir
@@ -94,7 +97,10 @@ def improvedPrint(op,data):
             print("|%4s  |%4s  |%4s  |%4s  |%4s  |"%(data[k*5],data[k*5+1],data[k*5+2],data[k*5+3],data[k*5+4]))
         print("+==================================+\n\n")
     if op == '3':
+        print(data)
         print("\n O meu deck :\n\n")
+        print(9*10 + 9)
+        print(data[99])
         print("+======================================================================+")
         for k in range(10):
             print("|%4s  |%4s  |%4s  |%4s  |%4s  |%4s  |%4s  |%4s  |%4s  |%4s  |"%(data[k*10],data[k*10+1],data[k*10+2],data[k*10+3],data[k*10+4],
@@ -104,7 +110,7 @@ def improvedPrint(op,data):
    
 def coisas(pin, username):
     message = {'card':[] , 'deck': [], 'type': 'c', 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'play' : False}
-    key = None
+    symmetric_key = None
     
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -120,23 +126,40 @@ def coisas(pin, username):
                     print("\n You can only initialize the game once!\n")
                     infoMsg()
                     continue
+                #Consigo assinar com a private key e verificar assinaturas com a public key, apenas isso
+
+                # Vou mandar uma mensagem com a minha public key assinada por mim
+                # vou receber uma key do servidor, encriptada com a public que que lhe mandei
+                # O único problema, como é que eu sei que vou realmente o sv a mandar e não um mitm
 
                 session = connect_to_cc(pin)
                 cka_value = send_certificate(session)
 
+                pubKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PUBLIC_KEY)])[0]
+
+
                 #Tenho o certificado em bytes, vou envia-lo diretamente, as mensagens é que vou encriptar com a chave privada, ver o digest e enviar
-                data = {'Method': 'Authentication', 'Certificate': cka_value}
+                data = {'Command': 'Authentication', 'Certificate': cka_value}
                 m.send_msg( s, json.dumps( data ).encode( 'UTF-8' ) )
+
+                #Acreditando que a mensagem vem claramente do servidor e não de um mitm
                 data = m.recv_msg( s )
                 data = json.loads( data.decode( 'UTF-8' ) )
+
+                # privKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PRIVATE_KEY)])[0]
+                # decript_key = literal_eval(data["crypto_key"])
+
+                # mechanism = Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None)
+                # decript_key = session.decrypt(privKey, decript_key)
+
+                # print(decript_key)
                 
                 if 'Error' in data.keys():
                     print(data['Error'])
                     sys.exit(0)
 
-                print(data)
-                sys.exit(0)
-                #Pedir e receber os números
+                print("Mensagem:", data)
+
                 message = msg_exg(s,message,None,"init",1)
                 if 'Error' in message.keys():
                     print(message['Error'])
@@ -148,16 +171,29 @@ def coisas(pin, username):
                     print("\n You didn't initialized the game!\n")
                     infoMsg()
                     continue
-                deck = Deck(len(message['numbers']))
+                # deck = Deck(len(message['numbers']))
+                deck = Deck(100)
                 deck.randomDeck(message['numbers'])
-                message = msg_exg(s,message,deck.deck,"deck",2)
+                print(deck.deck)
                 improvedPrint('3',message['deck'])
+                # Gerar chave simetrica
+                symmetric_key = create_key()
+                # Encriptar o deck utilizando single block (O que fucking é isso?)
+
+                for n in deck.deck:
+                    print(n)
+
+
+
+
+
+                # Enviar o deck encriptado
+                message = msg_exg(s,message,deck.deck,"deck",2)
             if line[:-1] =='3':
                 if message['deck'] ==[]:
                     print("\nYou must create a deck first\n")
                     infoMsg()
                     continue
-                # key = os.urandom(32) #Colocar isto no main a seguir
                 message = msg_exg(s,message,None,"start",3)
             if line[0] == '4':
                 if message['deck'] ==[] :

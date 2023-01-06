@@ -1,4 +1,16 @@
+import json
+import os
 import socket
+import random
+import string
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives import padding, hashes
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
+from PyKCS11 import *
+
+from ast import literal_eval
 
 def send_msg( dst, msg ):
     length = len(msg).to_bytes( 4, 'big' )# 4-byte integer, network byte order (Big Endian)
@@ -22,3 +34,102 @@ def recv_msg( src ):
 
     length = int.from_bytes( data, 'big' )
     return exact_recv( src, length )
+
+
+def random_password():
+    letters = string.ascii_letters
+    digits = string.digits
+    special_chars = string.punctuation
+
+    alphabet = letters + digits + special_chars
+
+    pwd_length = random.randint(10, 30)
+
+    q_list = [random.choice(alphabet) for i in range(pwd_length)]
+    pwd = "".join(q_list)
+    return pwd
+
+
+def create_key():
+    size = 16
+    salt = b''
+    kdf = PBKDF2HMAC(hashes.SHA256, size*2, salt, 1000000)
+    password = random_password()
+    key = kdf.derive(password.encode())
+
+    return key
+
+
+def AES_Encrypt( data, key ):
+    msg = json.dumps(data).encode("UTF-8")
+
+    #Padding
+    iv = os.urandom(16)
+    padder = padding.PKCS7(128).padder()
+
+    msg_padded = padder.update(msg)
+    msg_padded += padder.finalize()
+
+    cipher = Cipher(algorithms.AES(key), modes.CBC(iv))
+    encryptor = cipher.encryptor()
+    ct = encryptor.update(msg_padded) + encryptor.finalize()
+    return iv + ct
+
+def AES_Decrypt(encripted_msg, key):
+    #Creating decriptor
+    size = 16
+    iv = encripted_msg[0:size]
+    cipher = Cipher(algorithms.AES(key), modes.CBC(iv))
+    decryptor = cipher.decryptor()
+    unpadder = padding.PKCS7(128).unpadder()
+    encripted_msg = encripted_msg[size:]
+
+    msg_padded = decryptor.update(encripted_msg) + decryptor.finalize()
+    msg_bytes = unpadder.update(msg_padded) + unpadder.finalize()
+    msg = msg_bytes.decode()
+    return msg
+
+#Asymetric encryption
+def RSA_Encrypt( data, public_key):
+    # client_public_key = literal_eval(public_key)
+
+    # public_key = serialization.load_pem_public_key(
+    #     client_public_key
+    # )
+    mechanism = Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None)
+    ciphereddata = public_key.encrypt(
+        data,
+        PKCS1v15()
+    )
+
+    return ciphereddata
+
+def RSA_Decrypt( encripted_data, private_key ):
+    # with open("private_key.key", "rb") as key_file:
+    #     private_key = serialization.load_pem_private_key(
+    #         key_file.read(),
+    #         password=None,
+        # )
+
+    data = private_key.decrypt(
+        encripted_data,
+        PKCS1v15()
+    )
+
+    print(data.decode())
+
+
+
+def encript_message( data, public_key ):
+    #gerar chave simétrica
+    key = create_key()
+
+    #Encriptar mensagem com a chave simetrica
+    crypto_data = AES_Encrypt(data, key)
+
+    #Encriptar chave simétrica com public key
+    print(key)
+    crypto_key = RSA_Encrypt(key, public_key)
+
+    #Retornar ambas
+    return crypto_data, crypto_key
