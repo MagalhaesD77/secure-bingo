@@ -85,6 +85,7 @@ def dispatch( srv_socket ):
                     if not check_validity(certificado):
                         data = json.dumps( {"Error": "Given Certificate in not valid to this date"} ).encode( 'UTF-8' )
                         m.send_msg( key.fileobj, data )
+                        remove_client(selector, key, socket_id, id_socket)
                         continue
 
                     
@@ -94,9 +95,10 @@ def dispatch( srv_socket ):
 
 
                     #Neste caso não vamos ter uma cadeia de verificações, pois não vamos receber uma cadeia de certificados por parte do cliente mas apenas uma
-                    if not check_if_trusted_certificate(certificado, middle_certificates, trusted_certificates):
+                    if not check_if_trusted_certificate(certificado, {}, {}):
                         data = json.dumps( {"Error": "Certificate was not validated"} ).encode( 'UTF-8' )
                         m.send_msg( key.fileobj, data )
+                        remove_client(selector, key, socket_id, id_socket)
                         continue
 
                     #O cliente foi verificado
