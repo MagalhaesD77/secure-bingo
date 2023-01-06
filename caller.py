@@ -5,8 +5,8 @@ import socket
 import json
 import Comunication as com
 import time
-from cryptography_operations import gen_asym_key, my_asymmetric
-
+from cryptography_operations import gen_asym_key, my_asymmetric, my_symmetric
+from CC import *
 
 class Caller:
     def __init__(self, port):
@@ -44,6 +44,7 @@ class Caller:
                     print("\n You didn't initialized the game!\n")
                     self.menu_message()
                     continue
+                # deck = Deck(len(message['numbers']))
                 deck = Deck(100)
                 deck.randomDeck(message["numbers"])
                 message["op"] = 2
@@ -53,6 +54,11 @@ class Caller:
                     message["deck"] = deck.deck
                 message = self.msg_exg(message)
                 self.improved_print("3",message["deck"])
+                symmetric_key = my_symmetric.create_key()
+                # Encriptar o deck utilizando single block (O que fucking é isso?)
+                for n in deck.deck:
+                    print(n)
+
             if line[0] =="3":
                 if message["deck"] ==[]:
                     print("\nYou must create a deck first\n")
@@ -119,6 +125,70 @@ class Caller:
                     data[k*10+5],data[k*10+6],data[k*10+7],data[k*10+8],data[k*10+9]))
             print("+======================================================================+\n\n")
 
+
+    def authentication(self):
+        #Consigo assinar com a private key e verificar assinaturas com a public key, apenas isso
+
+        # Vou mandar uma mensagem com a minha public key assinada por mim
+        # vou receber uma key do servidor, encriptada com a public que que lhe mandei
+        # O único problema, como é que eu sei que vou realmente o sv a mandar e não um mitm
+        pin = input("Insert card Authentication Pin: ")
+        session = connect_to_cc(pin)
+        cka_value = send_certificate(session)
+
+        pubKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PUBLIC_KEY)])[0]
+
+
+        #Tenho o certificado em bytes, vou envia-lo diretamente, as mensagens é que vou encriptar com a chave privada, ver o digest e enviar
+        data = {'Command': 'Authentication', 'Certificate': cka_value}
+        com.send_msg( self.socket, json.dumps( data ).encode( 'UTF-8' ) )
+
+        #Acreditando que a mensagem vem claramente do servidor e não de um mitm
+        data = com.recv_msg( self.socket )
+        data = json.loads( data.decode( 'UTF-8' ) )
+
+        # privKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PRIVATE_KEY)])[0]
+        # decript_key = literal_eval(data["crypto_key"])
+
+        # mechanism = Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None)
+        # decript_key = session.decrypt(privKey, decript_key)
+
+        # print(decript_key)
+        
+        
+        # cert_data = binascii.hexlify(signature)
+        # print("signature: ", cert_data)
+
+        #Mais uma vez cc
+        # pubKey = privKey.public_key()
+
+        # result = session.verify(pubKey, cert_der, signature, mechanism)
+        # print("\nVerified:", result)
+
+        print("Sucesso")
+        sys.exit(0)
+
+        #isto depois tenho de repitir no lado do servidor para poder confirmar
+        # result = session.verify(pubKey, binascii.unhexlify(certificado), signature, mechanism)
+        # result = pubKey.verify(signature, digest, PKCS1v15(), SHA1())
+
+        #Enviar uma mensagem com a signature, o digest e a pubkey
+        # message = {'Method': 'Authentication', 'signature': signature, 'digest': digest, 'pubkey': pubKey}
+
+        com.send_msg( s, json.dumps( message ).encode( 'UTF-8' ) )
+        data = com.recv_msg( s )
+        data = json.loads( data.decode( 'UTF-8' ) )
+        if 'Error' in data.keys():
+            print(data['Error'])
+            sys.exit(0)
+
+        print("Mensagem:", data)
+
+        message = msg_exg(s,message,None,"init",1)
+        if 'Error' in message.keys():
+            print(message['Error'])
+            sys.exit(0)
+        improvedPrint('1',message['numbers'])
 
 def main():
     if len(sys.argv) != 2:
