@@ -70,6 +70,7 @@ class Caller:
                     print("\nYou must create a deck first\n")
                     self.menu_message()
                     continue
+                #Mandar a mensagem de start para que o servidor para de receber cartões novos e começo a pedi-los
                 message["start"] = True
                 message["op"] = 3
                 print("\nThe game has started...\n\n")
@@ -81,11 +82,11 @@ class Caller:
                     continue
                 self.improved_print("3", self.deck)
             if line[0] == "5":
-                message = {"command": "get audit log"}
-                self.msg_exg(message)
+                msg_data = {"Command": "get audit log"}
+                self.msg_exg(msg_data)
             if line[0] == "6":
-                message = {"command": "get users list"}
-                self.msg_exg(message)
+                msg_data = {"Command": "get users list"}
+                self.msg_exg(msg_data)
             self.menu_message()
 
     def msg_exg(self, message):        

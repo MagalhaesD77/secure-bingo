@@ -4,7 +4,7 @@ import socket
 import selectors
 import json
 from game import Comunication as com
-from cryptographyc_operations import gen_asym_key, my_asymmetric, trusted_certificates, CC
+from cryptographyc_operations import gen_asym_key, my_asymmetric, trusted_certificates, CC, my_symmetric
 from ast import literal_eval
 
 from cryptography import x509
@@ -14,6 +14,12 @@ logging.basicConfig(level=logging.DEBUG, filename='audit_log.log', filemode='w',
 
 def win(deck,card):
     return all([k in deck for k in card])
+
+def decrypt_deck(deck, symetric_key):
+    decrypted_deck = []
+    for i in deck:
+        decrypted_deck.append(my_symmetric.AES_Decrypt_Number(i, symetric_key))
+    return decrypted_deck
 
 
 def remove_client(selector, key, socket_id, id_socket):
@@ -128,6 +134,11 @@ def dispatch( srv_socket ):
                 
                 if data['Command'] == 'game':
                     if data['init'] and data['op'] == 1:
+                        if start:
+                            data = json.dumps( {"Error": "Game already started"} )
+                            data = data.encode( 'UTF-8' )
+                            com.send_msg( key.fileobj, data )
+                            continue
                         if key.fileobj not in is_player_validated or not is_player_validated[key.fileobj]:
                             data = json.dumps( {"Error": "User not verified"} )
                             data = data.encode( 'UTF-8' )
@@ -154,24 +165,58 @@ def dispatch( srv_socket ):
                         data['numbers'] = numbers
                         data['id'] = socket_id[clt_socket]
                         players_data[data['id']] = data
+
                             
                     if data['op'] == 2 and data['type'] == 'p':
+                        if start:
+                            data = json.dumps( {"Error": "Game already started"} )
+                            data = data.encode( 'UTF-8' )
+                            com.send_msg( key.fileobj, data )
+                            continue
                         cards[data['id']] =  data['card']
                         players_data[data['id']] = data
                     if data['op'] == 2 and data['type'] == 'c':
+                        if start:
+                            data = json.dumps( {"Error": "Game already started"} )
+                            data = data.encode( 'UTF-8' )
+                            com.send_msg( key.fileobj, data )
+                            continue
                         deck = literal_eval(data['deck'])
+                        # preciso de testar desencriptar isto, para ver se está correto
+                        # sc = literal_eval(data['symetric_key'])
+                        # print(decrypt_deck(deck, sc))
+                        # It works :)
                         players_data[data['id']] = data
+
+
                     if data['type'] == 'p' and data['op'] ==3:
+                        if start:
+                            data = json.dumps( {"Error": "Game already started"} )
+                            data = data.encode( 'UTF-8' )
+                            com.send_msg( key.fileobj, data )
+                            continue
                         players_data[data['id']]['play']=True
                         data = players_data[data['id']]
                         if data['start']:
                             data['win'] = win(deck,cards[data['id']]) 
                     if data['type'] == 'c' and data['op'] ==3:
+                        if start:
+                            data = json.dumps( {"Error": "Game already started"} )
+                            data = data.encode( 'UTF-8' )
+                            com.send_msg( key.fileobj, data )
+                            continue
                         start = True
                         for k in players_data:
                             if players_data[k]['play']:
                                 players_data[k]['start']=True
+
+
                     if data['type'] == 'p' and data['op'] ==5:
+                        if start:
+                            data = json.dumps( {"Error": "Game already started"} )
+                            data = data.encode( 'UTF-8' )
+                            com.send_msg( key.fileobj, data )
+                            continue
                         data['deck'] = deck
                         players_data[data['id']] = data
                     if data['type'] == 'p':
