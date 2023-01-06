@@ -2,9 +2,7 @@ import json
 import os
 import socket
 import json
-
-from Deck import Deck
-from cryptography_operations import my_asymmetric, my_symmetric
+from cryptographyc_operations import my_asymmetric, my_symmetric
 
 def send_mensage_encrypted( dst, msg, key ):
     length = len(msg).to_bytes( 4, 'big' )# 4-byte integer, network byte order (Big Endian)
@@ -64,3 +62,8 @@ def encript_message( data, public_key ):
 
     #Retornar ambas
     return crypto_data, crypto_key
+
+
+def encrypt_and_sign_message():
+    
+    pass

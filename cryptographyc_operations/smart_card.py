@@ -62,9 +62,11 @@ digest = text
 public_key = cert.public_key()
 print("public key", public_key)
 
-public_key.verify(
+result = public_key.verify(
     signature,
     digest,
     PKCS1v15(),
     SHA1()
 )
+
+print(result)

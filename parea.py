@@ -3,14 +3,14 @@ import sys
 import socket
 import selectors
 import json
-import Comunication as com
-from cryptography_operations import gen_asym_key, my_asymmetric, trusted_certificates
+from game import Comunication as com
+from cryptographyc_operations import gen_asym_key, my_asymmetric, trusted_certificates, CC
 from ast import literal_eval
 
 from cryptography import x509
 
 logging.basicConfig(level=logging.DEBUG, filename='audit_log.log', filemode='w', 
-                    format='%(asctime)s - %(levelname)s - %(message)s')
+                    format='%(lineno)s - %(asctime)s - %(levelname)s - %(message)s')
 
 def win(deck,card):
     return all([k in deck for k in card])
@@ -63,13 +63,9 @@ def dispatch( srv_socket ):
 
                 is_player_validated[key.fileobj] = False
                 
-                print( 'Client added:', clt_socket)
-            # Client data is available for reading
                 logging.debug("Client added %s".format(str(clt_socket)))
                 print( 'Client added', clt_socket)
 
-
-            # Client data is available for reading
             else:
                 data = com.recv_msg( key.fileobj )
                 if data == None: # Socket closed
@@ -79,13 +75,34 @@ def dispatch( srv_socket ):
                     logging.debug("Client removed %s".format(str(key.fileobj)))
                     print( 'Client removed' )
                     continue    
-
-                data = json.loads( data.decode( 'UTF-8' ) )
-                if 'Command' in data.keys() and data['Command'] == 'Authentication':
+                
+                data = json.loads(data.decode('UTF-8'))
+                # existe assinatura
+                if 'digest' in data:
+                    content = data['data']
+                    if content['Command'] == 'Authentication':
+                        digest = literal_eval( data['digest'] )
+                        cert = x509.load_der_x509_certificate(bytes(content['Certificate']))
+                        cc_pub_key = cert.public_key()
+                        result = CC.verify_signature(json.dumps(content).encode('UTF-8'), digest, cc_pub_key)
+                        print("signature result:", result)
+                        
+                        key_bytes = literal_eval(content['public_key'])
+                        users_keys['c'] = my_asymmetric.bytes_to_key( key_bytes )
+                    else:
+                        data_bytes = json.dumps(content).encode('UTF-8')
+                        result = my_asymmetric.verify_signiture(users_keys['c'], data_bytes, literal_eval(data['digest']))
+                        print("signature result:", result)
+                    data = content
+                if 'Command' in data and data['Command'] == 'Authentication':
                     #Proceder à verificação da autenticação
                     cka_value = data['Certificate']
 
                     certificado = x509.load_der_x509_certificate(bytes(cka_value))
+
+                    # openssl x509 -inform der -in certificate.cer -out certificate.pem este comando serviu para fazer a conversão do tipo de ficheiro dos certificados
+                    trusted_certs = trusted_certificates.get_trusted_certificates()
+                    middle_certificates = trusted_certificates.get_middle_certificates()
 
                     #Validar o certificado
                     if not trusted_certificates.check_validity(certificado):
@@ -94,32 +111,22 @@ def dispatch( srv_socket ):
                         remove_client(selector, key, socket_id, id_socket)
                         continue
 
-                    
-                    # openssl x509 -inform der -in certificate.cer -out certificate.pem este comando serviu para fazer a conversão do tipo de ficheiro dos certificados
-                    trusted_certificates = trusted_certificates.get_trusted_certificates()
-                    middle_certificates = trusted_certificates.get_middle_certificates()
-
-
-                    #Neste caso não vamos ter uma cadeia de verificações, pois não vamos receber uma cadeia de certificados por parte do cliente mas apenas uma
-                    if not trusted_certificates.check_if_trusted_certificate(certificado, middle_certificates, trusted_certificates):
+                    #Verificar se eu confio no certificado, ou se a cadeia de assinaturas tem um certificado que eu confio
+                    if not trusted_certificates.check_if_trusted_certificate(certificado, middle_certificates, trusted_certs):
                         data = json.dumps( {"Error": "Certificate was not validated"} ).encode( 'UTF-8' )
                         com.send_msg( key.fileobj, data )
                         remove_client(selector, key, socket_id, id_socket)
                         continue
 
-                    #O cliente foi verificado
-                    client_public_key = certificado.public_key()
-                    #Aqui também é preciso enviar a public key que iria gerar comunicar com este individuo
-
-
                     is_player_validated[key.fileobj] = True
-                    data = json.dumps( {"Success": "Certificado válido"} ).encode("utf-8")
-                    com.send_msg( key.fileobj, data )
+                    #Temos de mandar a nossa chave publica
+                    data = {"Success": "Certificado válido", 'public_key': repr(public_key)}
+                    data_bytes = json.dumps(data).encode('UTF-8')
+                    signature = my_asymmetric.sign_message(data_bytes, private_key)
+                    com.send_msg( key.fileobj , json.dumps( {'data': data, 'digest': repr(signature) } ).encode( 'UTF-8' ) )
                     continue
-                else:
-
-
-
+                
+                if data['Command'] == 'game':
                     if data['init'] and data['op'] == 1:
                         if key.fileobj not in is_player_validated or not is_player_validated[key.fileobj]:
                             data = json.dumps( {"Error": "User not verified"} )
@@ -127,7 +134,7 @@ def dispatch( srv_socket ):
                             com.send_msg( key.fileobj, data )
                             continue
 
-                        print("\n\nData:", data,"\n\n")
+                        #print("\n\nData:", data,"\n\n")
                         #data ['init'] = False
                         if data['type'] != 'c':
                             id+=1
@@ -152,7 +159,7 @@ def dispatch( srv_socket ):
                         cards[data['id']] =  data['card']
                         players_data[data['id']] = data
                     if data['op'] == 2 and data['type'] == 'c':
-                        deck = data['deck']
+                        deck = literal_eval(data['deck'])
                         players_data[data['id']] = data
                     if data['type'] == 'p' and data['op'] ==3:
                         players_data[data['id']]['play']=True
@@ -164,57 +171,19 @@ def dispatch( srv_socket ):
                         for k in players_data:
                             if players_data[k]['play']:
                                 players_data[k]['start']=True
-                        
-                if 'digest' in data:
-                    #for a verificar para todas as chaves conhecidas
-                    content = json.dumps(data['data']).encode('UTF-8')
-                    result = my_asymmetric.verify_signiture(users_keys['c'], content, literal_eval(data['digest']))
-                    print("signature result:", result)
-                    data = data['data']
-                    #continue
-                if 'command' in data:
-                    if data['command'] == 'keys':
-                        #print(data['key'], type(data['key']))
-                        key_bytes = literal_eval(data['key'])
-                        users_keys['c'] = my_asymmetric.bytes_to_key( key_bytes )
-                        continue
-                if data['init'] and data['op'] == 1:
-                    #data ['init'] = False
-                    id+=1
-                    socket_id[clt_socket]=id
-                    id_socket[id]=clt_socket
-                    data['numbers'] += numbers
-                    data['id'] = socket_id[clt_socket]
-                    players_data[data['id']] = data
-                if data['op'] == 2 and data['type'] == 'p':
-                    cards[data['id']] =  data['card']
-                    players_data[data['id']] = data
-                if data['op'] == 2 and data['type'] == 'c':
-                    deck = data['deck']
-                    players_data[data['id']] = data
-                if data['type'] == 'p' and data['op'] ==3:
-                    players_data[data['id']]['play']=True
-                    data = players_data[data['id']]
-                    if data['start']:
-                        data['win'] = win(deck,cards[data['id']]) 
-                if data['type'] == 'c' and data['op'] ==3:
-                    start = True
-                    for k in players_data:
-                        if players_data[k]['play']:
-                            players_data[k]['start']=True
-                      
-                if data['type'] == 'p' and data['op'] ==5:
-                    data['deck'] = deck
-                    players_data[data['id']] = data
-                if data['type'] == 'p':
-                    data = json.dumps( data )
-                    data = data.encode( 'UTF-8' )
-                    com.send_msg( key.fileobj, data )
-                if data['type'] == 'c':
-                    data = json.dumps( data )
-                    data = data.encode( 'UTF-8' )
-                    #com.send_mensage_encrypted( key.fileobj, data, users_keys['c'] )
-                    com.send_msg(key.fileobj, data)
+                    if data['type'] == 'p' and data['op'] ==5:
+                        data['deck'] = deck
+                        players_data[data['id']] = data
+                    if data['type'] == 'p':
+                        data = json.dumps( data )
+                        data = data.encode( 'UTF-8' )
+                        com.send_msg( key.fileobj, data )
+                    if data['type'] == 'c':
+                        print("Here")
+                        data = json.dumps( data )
+                        data = data.encode( 'UTF-8' )
+                        #com.send_mensage_encrypted( key.fileobj, data, users_keys['c'] )
+                        com.send_msg(key.fileobj, data)
 
 def main():
     if len(sys.argv) != 2:

@@ -118,3 +118,18 @@ def RSA_Decrypt( encripted_data, private_key ):
     )
 
     print(data.decode())
+
+
+def AES_Encrypt_Number( number, key ):
+    number_bytes = number.to_bytes(16, 'big')
+    cipher = Cipher(algorithms.AES(key), modes.ECB())
+    encryptor = cipher.encryptor()
+    encrypted_number_bytes = encryptor.update(number_bytes) + encryptor.finalize()
+    return encrypted_number_bytes
+
+def AES_Decrypt_Number( encrypted_number_bytes, key ):
+    cipher = Cipher(algorithms.AES(key), modes.ECB())
+    decryptor = cipher.decryptor()
+    decrypted_number_bytes = decryptor.update(encrypted_number_bytes) + decryptor.finalize()
+    number = int.from_bytes(decrypted_number_bytes, 'big')
+    return number

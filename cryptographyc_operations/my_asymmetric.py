@@ -15,7 +15,7 @@ def encrypt_msg(message, key):
         PKCS1v15()
     )
 
-def sign_msg(message, key):
+def sign_message(message: bytes, key: bytes):
     #message = b"A message I want to sign"
     return key.sign(
         message,

@@ -30,11 +30,3 @@ def generate_asym_key():
     file_pk_public.close() 
 
     return (private_key, pub)
-
-    
-if __name__ == "__main__":
-    
-    parser = argparse.ArgumentParser("Sifrador - Descifrador de ficheiros")
-    parser.add_argument('-s', type=int, help='size of the key')
-    args = parser.parse_args()
-    generate_asym_key(args.s)

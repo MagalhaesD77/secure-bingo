@@ -1,9 +1,7 @@
-from Deck import Deck
-from Card  import Card
+from game import Deck, Card, Comunication
 import sys
 import socket
 import json
-import Comunication as m
 import time
 
 def infoMsg():

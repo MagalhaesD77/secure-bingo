@@ -35,7 +35,8 @@ def get_middle_certificates():
 
     
 def get_trusted_certificates():
-    path = "/etc/ssl/certs"
+    path = "/home/emanuel/Desktop/SIO/project2/assignment-2---bingo-7/cc_certificates/Final PEM"
+    # path = "/etc/ssl/certs"
     trusted_certificates = scandir(path)
     trusted_certificates_dict = {}
     for i in trusted_certificates:
@@ -44,7 +45,7 @@ def get_trusted_certificates():
             continue
 
         #Read the certificate
-        # print("Opening:",  f"{path}/{i.name}")
+        #print("Opening:",  f"{path}/{i.name}")
         f = open(f"{path}/{i.name}", "rb")
         pem_data = f.read()
         cert = x509.load_pem_x509_certificate(pem_data)
