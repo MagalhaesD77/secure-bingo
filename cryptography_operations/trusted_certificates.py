@@ -22,7 +22,7 @@ def get_middle_certificates():
             continue
 
         #Read the certificate
-        print("Opening:",  f"{path}/{i.name}")
+        # print("Opening:",  f"{path}/{i.name}")
         f = open(f"{path}/{i.name}", "rb")
         pem_data = f.read()
         cert = x509.load_pem_x509_certificate(pem_data)
@@ -44,7 +44,7 @@ def get_trusted_certificates():
             continue
 
         #Read the certificate
-        print("Opening:",  f"{path}/{i.name}")
+        # print("Opening:",  f"{path}/{i.name}")
         f = open(f"{path}/{i.name}", "rb")
         pem_data = f.read()
         cert = x509.load_pem_x509_certificate(pem_data)

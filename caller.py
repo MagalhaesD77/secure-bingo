@@ -15,7 +15,11 @@ from cryptography.hazmat.primitives import serialization
 import PyKCS11
 from cryptography import x509
 import binascii
+from PyKCS11 import *
 from cryptography.hazmat.primitives import hashes
+from CC import connect_to_cc, send_certificate
+from ast import literal_eval
+from Comunication import create_key
 
 # def AES_Encrypt(file):
 #     key = os.urandom(32) #Colocar isto no main a seguir
@@ -94,7 +98,10 @@ def improvedPrint(op,data):
             print("|%4s  |%4s  |%4s  |%4s  |%4s  |"%(data[k*5],data[k*5+1],data[k*5+2],data[k*5+3],data[k*5+4]))
         print("+==================================+\n\n")
     if op == '3':
+        print(data)
         print("\n O meu deck :\n\n")
+        print(9*10 + 9)
+        print(data[99])
         print("+======================================================================+")
         for k in range(10):
             print("|%4s  |%4s  |%4s  |%4s  |%4s  |%4s  |%4s  |%4s  |%4s  |%4s  |"%(data[k*10],data[k*10+1],data[k*10+2],data[k*10+3],data[k*10+4],
@@ -102,9 +109,9 @@ def improvedPrint(op,data):
         print("+======================================================================+\n\n")
 
    
-def coisas(username):
+def coisas(pin, username):
     message = {'card':[] , 'deck': [], 'type': 'c', 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'play' : False}
-    key = None
+    symmetric_key = None
     
     #Generate asymetric key
     private_key, public_key = gen_asym_key.generate_asym_key()
@@ -125,65 +132,33 @@ def coisas(username):
                     print("\n You can only initialize the game once!\n")
                     infoMsg()
                     continue
+                #Consigo assinar com a private key e verificar assinaturas com a public key, apenas isso
 
-                pkcs11 = PyKCS11.PyKCS11Lib()
-                lib = '/usr/lib/x86_64-linux-gnu/pkcs11/opensc-pkcs11.so'
-                pkcs11.load(lib)
-                slots = pkcs11.getSlotList(tokenPresent=True)
-                # print("slots:", slots)
-                slot = slots[0]    #Aqui tenho de ver uma forma de escolher o cc sem ser hard coded
+                # Vou mandar uma mensagem com a minha public key assinada por mim
+                # vou receber uma key do servidor, encriptada com a public que que lhe mandei
+                # O único problema, como é que eu sei que vou realmente o sv a mandar e não um mitm
 
-                #Ligar-me à sessão do cc
-                session = pkcs11.openSession(slot)
-                session.login('3247')
-                    
-                #Preciso de me autenticar, para já vou experimentar com as chaves dos ficheiros
-                # certificado = b"Isto deveria ser o certificado"   #Aqui tenho de arranjar forma de aceder ao cert do cartão de cidadão
+                session = connect_to_cc(pin)
+                cka_value = send_certificate(session)
 
-                cert = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_CERTIFICATE)])[0]
-                cka_value, cka_id = session.getAttributeValue(cert, [PyKCS11.CKA_VALUE, PyKCS11.CKA_ID])
-                cert_der = bytes(cka_value)
+                pubKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PUBLIC_KEY)])[0]
 
-                certificado = x509.load_der_x509_certificate(cert_der)
-                client_public_key = certificado.public_bytes(encoding=serialization.Encoding.PEM)
-                # print(client_public_key)
 
                 #Tenho o certificado em bytes, vou envia-lo diretamente, as mensagens é que vou encriptar com a chave privada, ver o digest e enviar
-                data = {'Method': 'Authentication', 'Certificate': cka_value}
+                data = {'Command': 'Authentication', 'Certificate': cka_value}
                 m.send_msg( s, json.dumps( data ).encode( 'UTF-8' ) )
+
+                #Acreditando que a mensagem vem claramente do servidor e não de um mitm
                 data = m.recv_msg( s )
                 data = json.loads( data.decode( 'UTF-8' ) )
-                print(data)
-                sys.exit(0)
 
-
-                #Para obter o certificado apenas é necessário:
-                # certificado = x509.load_der_x509_certificate(cert_der)
-
-                # certificado.public_key = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PUBLIC_KEY)])[0]
-                # print(certificado.fingerprint(hashes.SHA256()))
-                # print(certificado.fingerprint())
-
-
-                # cert_obj = session.findObjects([
-                #   (PyKCS11.CKA_CLASS, PyKCS11.CKO_CERTIFICATE),
-                #   (PyKCS11.CKA_LABEL, 'CITIZEN AUTHENTICATION CERTIFICATE')
-                #   ])[0]
-                # certificado = bytes(cert_obj.to_dict()['CKA_VALUE'])
-                # print(certificado)
-
-                # mechanism = PyKCS11.Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None)
-
-                #Mais uma vez estou a utilizar uma private key random, mas preciso de utilizar a do cartão de cidadão
-                # private_key = session.findObjects(priv_search_tmpl)[0]
-
-                # Neste caso vou precisar de assinar o certificado do cc com a private key do cc
                 # privKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PRIVATE_KEY)])[0]
-                # pubKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PUBLIC_KEY)])[0]
+                # decript_key = literal_eval(data["crypto_key"])
 
-                # signature = bytes(session.sign(privKey, certificado, mechanism))
-                # print("\nsignature: {}".format(signature))
+                # mechanism = Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None)
+                # decript_key = session.decrypt(privKey, decript_key)
 
+                # print(decript_key)
                 
                 
                 # cert_data = binascii.hexlify(signature)
@@ -212,27 +187,42 @@ def coisas(username):
                     print(data['Error'])
                     sys.exit(0)
 
-                #Pedir e receber os números
+                print("Mensagem:", data)
+
                 message = msg_exg(s,message,None,"init",1)
                 if 'Error' in message.keys():
                     print(message['Error'])
                     sys.exit(0)
                 improvedPrint('1',message['numbers'])
+
             if line[:-1] == '2':
                 if not message['init']:
                     print("\n You didn't initialized the game!\n")
                     infoMsg()
                     continue
-                deck = Deck(len(message['numbers']))
+                # deck = Deck(len(message['numbers']))
+                deck = Deck(100)
                 deck.randomDeck(message['numbers'])
-                message = msg_exg(s,message,deck.deck,"deck",2)
+                print(deck.deck)
                 improvedPrint('3',message['deck'])
+                # Gerar chave simetrica
+                symmetric_key = create_key()
+                # Encriptar o deck utilizando single block (O que fucking é isso?)
+
+                for n in deck.deck:
+                    print(n)
+
+
+
+
+
+                # Enviar o deck encriptado
+                message = msg_exg(s,message,deck.deck,"deck",2)
             if line[:-1] =='3':
                 if message['deck'] ==[]:
                     print("\nYou must create a deck first\n")
                     infoMsg()
                     continue
-                # key = os.urandom(32) #Colocar isto no main a seguir
                 message = msg_exg(s,message,None,"start",3)
             if line[0] == '4':
                 if message['deck'] ==[]:
@@ -246,8 +236,9 @@ def main():
     if len(sys.argv) != 2:
         print( 'Usage: %s port' % (sys.argv[0]) )
         sys.exit( 1 )
-    username = input("Insert your username")
-    coisas(username)
+    pin = input("Insert card Authentication Pin: ")
+    username = "username"
+    coisas(pin, username)
             
 if __name__ == '__main__':
     main()
