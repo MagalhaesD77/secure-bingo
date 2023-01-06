@@ -38,7 +38,7 @@ cert_obj = session.findObjects([
                   (PyKCS11.CKA_LABEL, 'CITIZEN AUTHENTICATION CERTIFICATE')
                   ])[0]
 
-print("cert_obj", cert_obj)
+#print("cert_obj", cert_obj)
 cert_der_data = bytes(cert_obj.to_dict()['CKA_VALUE'])
 #print("cert_data", cert_der_data)
 
@@ -60,6 +60,7 @@ md.update(text)
 digest = text
 
 public_key = cert.public_key()
+print("public key", public_key)
 
 public_key.verify(
     signature,

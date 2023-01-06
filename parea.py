@@ -5,9 +5,11 @@ import selectors
 import json
 import Comunication as com
 from cryptography_operations import gen_asym_key, my_asymmetric
+from ast import literal_eval
 
-logging.basicConfig(level=logging.DEBUG, filename='log.log', filemode='w', format=' %(asctime)s - %(levelname)s - %(message)s')
-logging.debug("fds")
+logging.basicConfig(level=logging.DEBUG, filename='audit_log.log', filemode='w', 
+                    format='%(asctime)s - %(levelname)s - %(message)s')
+
 def win(deck,card):
     return all([k in deck for k in card])
 
@@ -30,7 +32,6 @@ def dispatch( srv_socket ):
     private_key, public_key = gen_asym_key.generate_asym_key()
 
     while True:
-        ##print( 'Select' )
         events = selector.select( timeout=None )
         for key, mask in events:
 
@@ -41,7 +42,7 @@ def dispatch( srv_socket ):
 
                 # Add it to the sockets under scrutiny
                 selector.register( clt_socket, selectors.EVENT_READ, data=None )
-                
+                logging.debug("Client added %s".format(str(clt_socket)))
                 print( 'Client added', clt_socket)
 
 
@@ -51,19 +52,22 @@ def dispatch( srv_socket ):
                 if data == None: # Socket closed
                     selector.unregister( key.fileobj )
                     key.fileobj.close()
+                    logging.debug("Client removed %s".format(str(key.fileobj)))
                     print( 'Client removed' )
                     continue    
                 data = json.loads( data.decode( 'UTF-8' ) )
                 if 'digest' in data:
                     #for a verificar para todas as chaves conhecidas
                     content = json.dumps(data['data']).encode('UTF-8')
-                    print(data['digest'], type( data['digest'])) 
-                    result = my_asymmetric.verify_signiture(users_keys['c'], content, bytes(data['digest'], 'utf-8'))
+                    result = my_asymmetric.verify_signiture(users_keys['c'], content, literal_eval(data['digest']))
                     print("signature result:", result)
-                    continue
+                    data = data['data']
+                    #continue
                 if 'command' in data:
                     if data['command'] == 'keys':
-                        users_keys['c'] = my_asymmetric.bytes_to_key( data['key'] )
+                        #print(data['key'], type(data['key']))
+                        key_bytes = literal_eval(data['key'])
+                        users_keys['c'] = my_asymmetric.bytes_to_key( key_bytes )
                         continue
                 if data['init'] and data['op'] == 1:
                     #data ['init'] = False
@@ -100,8 +104,8 @@ def dispatch( srv_socket ):
                 if data['type'] == 'c':
                     data = json.dumps( data )
                     data = data.encode( 'UTF-8' )
-                    com.send_mensage_encrypted( key.fileobj, data, users_keys['c'] )
-                
+                    #com.send_mensage_encrypted( key.fileobj, data, users_keys['c'] )
+                    com.send_msg(key.fileobj, data)
 
 def main():
     if len(sys.argv) != 2:

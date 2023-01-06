@@ -29,13 +29,13 @@ def sign_msg(message, key):
 def verify_signiture(key, message, signature):
     try:
         key.verify(
-        signature,
-        message,
-        padding.PSS(
-            mgf=padding.MGF1(hashes.SHA256()),
-            salt_length=padding.PSS.MAX_LENGTH
-        ),
-        hashes.SHA256()
+            signature,
+            message,
+            padding.PSS(
+                mgf=padding.MGF1(hashes.SHA256()),
+                salt_length=padding.PSS.MAX_LENGTH
+            ),
+            hashes.SHA256()
         )
     except crypt_ex.InvalidSignature:
         print("m", message, " sig", signature)
@@ -67,10 +67,9 @@ def encrypt(file_name, encrypted_name, key_file_name):
 
 def bytes_to_key(key_bytes):
     #print(key_bytes)
-    with open("pub.pem", "rb") as key_file:
-        public_key = serialization.load_pem_public_key(
-            key_file.read()
-        )
+    public_key = serialization.load_pem_public_key(
+        key_bytes
+    )
     return public_key
 
 def decrypt(message, key):
@@ -99,21 +98,3 @@ def old_decrypt(encrypted_file_name, file_name, key_file_name):
     filestore = open(file_name, 'wb')
     filestore.write(deciphered_text)
     filestore.close()
-
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser("Sifrador - Descifrador de ficheiros")
-    parser.add_argument('in_file', help='input and output file')
-    parser.add_argument('out_file', help='input and output file')
-    parser.add_argument('key_file', help='file name of the key')
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('-e', help='encrypt a file', required=False, action='store_true')
-    mode.add_argument('-d', help='decrypt a file', required=False, action='store_true')
-    
-    args = parser.parse_args()
-    print(args)
-    if args.e:
-        encrypt(args.in_file, args.out_file, args.key_file)
-    if args.d:
-        decrypt(args.in_file, args.out_file, args.key_file)
