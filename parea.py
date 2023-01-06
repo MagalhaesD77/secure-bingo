@@ -4,21 +4,14 @@ import socket
 import selectors
 import json
 import Comunication as com
-from cryptography_operations import gen_asym_key
+from cryptography_operations import gen_asym_key, my_asymmetric, trusted_certificates
+from ast import literal_eval
 
-from cryptography.hazmat.backends import default_backend as db
-from cryptography.hazmat.primitives.hashes import SHA1, Hash
-from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography import x509
-import binascii
 
-from trusted_certificates import check_validity, get_trusted_certificates, check_if_trusted_certificate, get_trusted_chain, get_middle_certificates
-from Comunication import encript_message, AES_Decrypt
+logging.basicConfig(level=logging.DEBUG, filename='audit_log.log', filemode='w', 
+                    format='%(asctime)s - %(levelname)s - %(message)s')
 
-logging.basicConfig(level=logging.DEBUG, filename='log.log', filemode='w', format=' %(asctime)s - %(levelname)s - %(message)s')
-logging.debug("fds")
 def win(deck,card):
     return all([k in deck for k in card])
 
@@ -45,7 +38,8 @@ def dispatch( srv_socket ):
     id_socket = dict()
     keys_id = dict()
     cards= dict()
-
+    users_keys = dict()
+    seq = 0
     id=0
     start = False
     srv_socket.setblocking( False )
@@ -55,7 +49,6 @@ def dispatch( srv_socket ):
     private_key, public_key = gen_asym_key.generate_asym_key()
 
     while True:
-        ##print( 'Select' )
         events = selector.select( timeout=None )
         for key, mask in events:
             print("Received something")
@@ -72,6 +65,8 @@ def dispatch( srv_socket ):
                 
                 print( 'Client added:', clt_socket)
             # Client data is available for reading
+                logging.debug("Client added %s".format(str(clt_socket)))
+                print( 'Client added', clt_socket)
 
 
             # Client data is available for reading
@@ -79,6 +74,10 @@ def dispatch( srv_socket ):
                 data = com.recv_msg( key.fileobj )
                 if data == None: # Socket closed
                     remove_client(selector, key, socket_id, id_socket)
+                    selector.unregister( key.fileobj )
+                    key.fileobj.close()
+                    logging.debug("Client removed %s".format(str(key.fileobj)))
+                    print( 'Client removed' )
                     continue    
 
                 data = json.loads( data.decode( 'UTF-8' ) )
@@ -89,22 +88,22 @@ def dispatch( srv_socket ):
                     certificado = x509.load_der_x509_certificate(bytes(cka_value))
 
                     #Validar o certificado
-                    if not check_validity(certificado):
+                    if not trusted_certificates.check_validity(certificado):
                         data = json.dumps( {"Error": "Given Certificate in not valid to this date"} ).encode( 'UTF-8' )
-                        m.send_msg( key.fileobj, data )
+                        com.send_msg( key.fileobj, data )
                         remove_client(selector, key, socket_id, id_socket)
                         continue
 
                     
                     # openssl x509 -inform der -in certificate.cer -out certificate.pem este comando serviu para fazer a conversão do tipo de ficheiro dos certificados
-                    trusted_certificates = get_trusted_certificates()
-                    middle_certificates = get_middle_certificates()
+                    trusted_certificates = trusted_certificates.get_trusted_certificates()
+                    middle_certificates = trusted_certificates.get_middle_certificates()
 
 
                     #Neste caso não vamos ter uma cadeia de verificações, pois não vamos receber uma cadeia de certificados por parte do cliente mas apenas uma
-                    if not check_if_trusted_certificate(certificado, middle_certificates, trusted_certificates):
+                    if not trusted_certificates.check_if_trusted_certificate(certificado, middle_certificates, trusted_certificates):
                         data = json.dumps( {"Error": "Certificate was not validated"} ).encode( 'UTF-8' )
-                        m.send_msg( key.fileobj, data )
+                        com.send_msg( key.fileobj, data )
                         remove_client(selector, key, socket_id, id_socket)
                         continue
 
@@ -115,7 +114,7 @@ def dispatch( srv_socket ):
 
                     is_player_validated[key.fileobj] = True
                     data = json.dumps( {"Success": "Certificado válido"} ).encode("utf-8")
-                    m.send_msg( key.fileobj, data )
+                    com.send_msg( key.fileobj, data )
                     continue
                 else:
 
@@ -138,7 +137,7 @@ def dispatch( srv_socket ):
                             if 0 in id_socket.keys():
                                 data = json.dumps( {"Error": "Caller already exists"} )
                                 data = data.encode( 'UTF-8' )
-                                m.send_msg( key.fileobj, data )
+                                com.send_msg( key.fileobj, data )
                                 continue
 
                             socket_id[clt_socket]=0
@@ -166,6 +165,27 @@ def dispatch( srv_socket ):
                             if players_data[k]['play']:
                                 players_data[k]['start']=True
                         
+                if 'digest' in data:
+                    #for a verificar para todas as chaves conhecidas
+                    content = json.dumps(data['data']).encode('UTF-8')
+                    result = my_asymmetric.verify_signiture(users_keys['c'], content, literal_eval(data['digest']))
+                    print("signature result:", result)
+                    data = data['data']
+                    #continue
+                if 'command' in data:
+                    if data['command'] == 'keys':
+                        #print(data['key'], type(data['key']))
+                        key_bytes = literal_eval(data['key'])
+                        users_keys['c'] = my_asymmetric.bytes_to_key( key_bytes )
+                        continue
+                if data['init'] and data['op'] == 1:
+                    #data ['init'] = False
+                    id+=1
+                    socket_id[clt_socket]=id
+                    id_socket[id]=clt_socket
+                    data['numbers'] += numbers
+                    data['id'] = socket_id[clt_socket]
+                    players_data[data['id']] = data
                 if data['op'] == 2 and data['type'] == 'p':
                     cards[data['id']] =  data['card']
                     players_data[data['id']] = data
@@ -186,10 +206,15 @@ def dispatch( srv_socket ):
                 if data['type'] == 'p' and data['op'] ==5:
                     data['deck'] = deck
                     players_data[data['id']] = data
-                data = json.dumps( data )
-                data = data.encode( 'UTF-8' )
-                com.send_mensage_encrypted( key.fileobj, data, private_key )
-                
+                if data['type'] == 'p':
+                    data = json.dumps( data )
+                    data = data.encode( 'UTF-8' )
+                    com.send_msg( key.fileobj, data )
+                if data['type'] == 'c':
+                    data = json.dumps( data )
+                    data = data.encode( 'UTF-8' )
+                    #com.send_mensage_encrypted( key.fileobj, data, users_keys['c'] )
+                    com.send_msg(key.fileobj, data)
 
 def main():
     if len(sys.argv) != 2:

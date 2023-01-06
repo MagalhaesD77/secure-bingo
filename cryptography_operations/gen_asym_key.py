@@ -29,7 +29,7 @@ def generate_asym_key():
     file_pk_public.write(pub)
     file_pk_public.close() 
 
-    return (private_key, private_key.public_key())
+    return (private_key, pub)
 
     
 if __name__ == "__main__":
