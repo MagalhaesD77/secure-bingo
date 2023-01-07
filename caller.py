@@ -2,6 +2,7 @@ from game import Deck, Card, Comunication as com
 import sys
 import socket
 import json
+import random
 from cryptographyc_operations import my_asymmetric, my_symmetric, CitizenCard
 from ast import literal_eval
 
@@ -43,9 +44,28 @@ class Caller:
                     continue
                 
                 #Gerar deck aleatório, mantendo uma cópia que não vai ser encriptada
-                deck = Deck.Deck(100)
-                deck.randomDeck(message["numbers"])
-                self.deck.deck = deck.deck
+                #Probabilidade de o caller cheatar de 10%
+                if random.random() < 0.5:
+                    print("I'm cheating")
+                    if random.random() < 0.5:
+                        print("Duplicated Number")
+                        deck = Deck.Deck(100)
+                        deck.randomDeck(message["numbers"])
+                        #Escolher um número e duplica-lo
+                        num = random.choice(deck.deck[0:-1])
+                        deck.deck[-1] = num
+                        self.deck.deck = deck.deck
+                    else:
+                        print("Number not in range")
+                        deck = Deck.Deck(100)
+                        deck.randomDeck(message["numbers"])
+                        deck.deck[-1] = 200
+                        self.deck.deck = deck.deck
+
+                else:
+                    deck = Deck.Deck(100)
+                    deck.randomDeck(message["numbers"])
+                    self.deck.deck = deck.deck
 
                 #Criar chave simetrica
                 self.symmetric_key = my_symmetric.create_key()
@@ -77,9 +97,54 @@ class Caller:
                 print("\nThe game has started...\n\n")
                 data = self.msg_exg(message)
 
+                print(data)
+
+                #Receber as cartas do servidor e o deck encriptado
+                all_cards = literal_eval(data["All_cards"])
+                final_deck = literal_eval(data['final_deck'])
+
                 #Enviar a mensagem com a minha symetric key
+                data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
                 data = {"symetric_key": repr(self.symmetric_key)}
                 com.encrypt_sign_and_send_message(self.socket, data, self.server_key, self.private_key)
+
+                #Receber todas as keys
+                data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
+                print(data)
+                all_keys = literal_eval(data["all_keys"])
+
+                #Desencriptar o deck com as chaves simétricas dos players
+                order_key = sorted(all_keys.keys(), reverse=True)
+                for i in order_key:
+                    final_deck = self.decrypt_deck(final_deck, all_keys[i])
+
+                #Converter de bytes para números
+                final_deck = [int.from_bytes(i, 'big') for i in final_deck]
+
+                
+                #Verificar o cartao de cada jogador
+                winners = dict()
+                for i in all_cards.keys():
+                    winners[i] = self.check_card(all_cards[i], final_deck)
+
+                lst = [i for i in winners.values() if i != None]
+                if len(lst) != 0:
+                    val = min(lst)
+                else:
+                    val = None
+                if val == None:
+                    lst_winners = {"winners": "Caller was the winner"}
+                    print("No winners :'(, so I won")
+                else:
+                    lst_winners = {i:val for i in winners.keys() if winners[i]==val}
+                    print("Winners:", lst_winners)
+
+                #Enviar a mensagem com os vencedores
+                data = {"winners": repr(lst_winners)}
+                com.encrypt_sign_and_send_message(self.socket, data, self.server_key, self.private_key)
+                print(data)
+
+
 
             if line[0] == "4":
                 if message["deck"] ==[]:
@@ -171,6 +236,16 @@ class Caller:
         for i in deck:
             decrypted_deck.append(my_symmetric.AES_Decrypt_Number(i, symetric_key))
         return decrypted_deck
+
+    def check_card(self, card, deck):
+        tam = len(card)
+        atual = 0
+        for i in range(len(deck)):
+            if deck[i] in card:
+                atual += 1
+                if atual == tam:
+                    return i
+        return None
 
 
 def main():

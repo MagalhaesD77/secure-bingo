@@ -132,7 +132,7 @@ class Player:
                 #Enviar o meu cartao e Receber os cartoes de todos os jogadores de volta
                 data = self.msg_exg(message,None,None,None)
                 #Guardar numa variavel os cartoes de todos os jogadores
-                all_cards = data['All_cards']
+                all_cards = literal_eval(data['All_cards'])
 
                 #Receber o deck, baralhar, encriptar e enviar de volta
                 #Receber uma mensagem
@@ -160,29 +160,43 @@ class Player:
                 data = {"Command": "game", "symetric_key": repr(self.symmetric_key)}
                 data = self.msg_exg(data,None,None,None)
                 all_keys = literal_eval(data['all_keys'])
+                # all_keys = {i:literal_eval(all_keys[i]) for i in all_keys.keys()}
                 all_keys[id] = self.symmetric_key
-                print(all_keys)
-                print(type(all_keys))
-                print(type(all_keys[id]))
 
 
                 #Desencriptar o deck com as chaves simétricas dos players
                 order_key = sorted(all_keys.keys(), reverse=True)
                 for i in order_key:
-                    print(final_deck)
-                    print(type(final_deck))
-                    print(type(final_deck[0]))
-                    final_deck = self.decrypt_deck(final_deck,all_keys[i])
+                    final_deck = self.decrypt_deck(final_deck, all_keys[i])
 
                 #Converter de bytes para números
                 final_deck = [int.from_bytes(i, 'big') for i in final_deck]
-                
-                print("Cheguei até aqui? Aqui está o deck final")
-                print(final_deck)
-                sys.exit(0)
+
                 #Verificar o cartao de cada jogador e enviar os vencedores
+                winners = dict()
+                for i in all_cards.keys():
+                    winners[i] = self.check_card(all_cards[i], final_deck)
+
+                #Verificar o meu cartao
+                winners[id] = self.check_card(message['card'], final_deck)
+
+                lst = [i for i in winners.values() if i != None]
+                if len(lst) != 0:
+                    val = min(lst)
+                else:
+                    val = None
+                if val == None:
+                    print("No winners :'(")
+                else:
+                    lst_winners = {i:val for i in winners.keys() if winners[i]==val}
+                    if id in lst_winners.keys():
+                        print("I'm a Winner!")
+                    else:
+                        print("I lost :'(")
 
                 #Receber a mensagem de vencedores
+                data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
+                print(data)
                 
 
 
@@ -205,7 +219,19 @@ class Player:
                 self.improvedPrint('3',message['deck'])
             self.infoMsg()
 
-    
+
+    def check_card(self, card, deck):
+        tam = len(card)
+        atual = 0
+        #print("card", set(card), "deck", set(deck), "inter", set(card).intersection(set(deck)), len(set(card).intersection(set(deck))))
+        for i in range(len(deck)):
+            if deck[i] in card:
+                atual += 1
+                if atual == tam:
+                    return i
+        return None
+
+
     def authentication(self):
         # Vou mandar uma mensagem com a minha public key assinada por mim
         # vou receber uma key do servidor, encriptada com a public que que lhe mandei

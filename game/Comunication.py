@@ -94,7 +94,7 @@ def encrypt_sign_and_send_message(conn, message, encrypt_key, signing_key):
     cryptogram = my_symmetric.encrypt_message(message, key)
     #cipher key (hybrid cypher)
     ciphered_key = my_asymmetric.encrypt(key, encrypt_key)
-    print("cyphered_key", ciphered_key)
+    #print("cyphered_key", ciphered_key)
     tudo = {"message": repr(cryptogram), "key": repr(ciphered_key)}
     tudo_bytes = json.dumps(tudo).encode('UTF-8')
     #sign

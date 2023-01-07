@@ -57,19 +57,18 @@ def dispatch( srv_socket ):
     while True:
         events = selector.select( timeout=None )
         for key, mask in events:
-            print("Received something")
+            #print("Received something")
 
             # Check for a new client connection
             if key.fileobj == srv_socket:
                 clt_socket, clt_addr = srv_socket.accept()
                 clt_socket.setblocking( True )
-
                 # Add it to the sockets under scrutiny
-                selector.register( clt_socket, selectors.EVENT_READ, data=None )
+                selector.register(clt_socket, selectors.EVENT_READ, data=None)
 
                 is_player_validated[key.fileobj] = False
                 
-                logging.debug("Client added %s".format(str(clt_socket)))
+                logging.debug("Client added %s", str(clt_socket))
                 print( 'Client added', clt_socket)
 
             else:
@@ -78,7 +77,7 @@ def dispatch( srv_socket ):
                     remove_client(selector, key, socket_id, id_socket)
                     selector.unregister( key.fileobj )
                     key.fileobj.close()
-                    logging.debug("Client removed %s".format(str(key.fileobj)))
+                    logging.debug("Client removed %s", str(key.fileobj))
                     print( 'Client removed' )
                     continue    
 
@@ -88,6 +87,7 @@ def dispatch( srv_socket ):
                     content = data['data']
                     #assinatura cc
                     if 'Command' in content and content['Command'] == 'Authentication':
+                        logging.info("Client trying to authenticate %s", str(key.fileobj))
                         digest = literal_eval( data['digest'] )
                         cert = x509.load_der_x509_certificate(bytes(content['Certificate']))
                         CitizenCard_pub_key = cert.public_key()
@@ -97,29 +97,29 @@ def dispatch( srv_socket ):
                         key_bytes = literal_eval(content['public_key'])
 
                         if content['user_type'] == 'p':
-                            if clt_socket in socket_id.keys():
+                            if key.fileobj in socket_id.keys():
                                 message = {"Command": "Error", "Error": "Player already connected"}
-                                com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[clt_socket]], private_key)
+                                com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[key.fileobj]], private_key)
                                 continue
                             id+=1
-                            socket_id[clt_socket]=id
-                            id_socket[id]=clt_socket
+                            socket_id[key.fileobj]=id
+                            id_socket[id]=key.fileobj
                             players_data[id] = data
                             
                         elif content['user_type'] == 'c':
                             if 0 in id_socket.keys():
                                 message = {"Command": "Error", "Error": "Caller already exists"}
-                                com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[clt_socket]], private_key)
+                                com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[key.fileobj]], private_key)
                                 continue
-                            socket_id[clt_socket]=0
-                            id_socket[0]=clt_socket
+                            socket_id[key.fileobj]=0
+                            id_socket[0]=key.fileobj
 
-                        users_keys[socket_id[clt_socket]] = my_asymmetric.bytes_to_key( key_bytes )
+                        users_keys[socket_id[key.fileobj]] = my_asymmetric.bytes_to_key(key_bytes)
                         data = content
                     else:
-                        print("data", data, "content", content)
+                        # print("data", data, "content", content)
                         data_bytes = json.dumps(content).encode('UTF-8')
-                        result = my_asymmetric.verify_signiture(users_keys[socket_id[clt_socket]], data_bytes, literal_eval(data['digest']))
+                        result = my_asymmetric.verify_signiture(users_keys[socket_id[key.fileobj]], data_bytes, literal_eval(data['digest']))
                         print("signature result:", result)
                         data = com.decrypt_message(content, private_key)
 
@@ -159,7 +159,7 @@ def dispatch( srv_socket ):
                     with open(log_file_name, "r") as log:
                         logs = log.read()
                     message = {"Command": "response", "audit log": logs}
-                    com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[clt_socket]], private_key)
+                    com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[key.fileobj]], private_key)
                     
                 if data['Command'] == 'game':
                     if data['init'] and data['op'] == 1:
@@ -175,10 +175,10 @@ def dispatch( srv_socket ):
                             continue
 
                         data['numbers'] = numbers
-                        data['id'] = socket_id[clt_socket]
+                        data['id'] = socket_id[key.fileobj]
 
 
-                    if data['op'] == 2 and data['type'] == 'c':
+                    elif data['op'] == 2 and data['type'] == 'c':
                         if start:
                             data = json.dumps( {"Error": "Game already started"} )
                             data = data.encode( 'UTF-8' )
@@ -192,21 +192,21 @@ def dispatch( srv_socket ):
                         # players_data[data['id']] = data
 
 
-                    if data['type'] == 'p' and data['op'] ==3:
+                    elif data['type'] == 'p' and data['op'] == 3:
                         if start:
                             message = {"Command": "Error", "Error": "Gamer already started"}
-                            com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[clt_socket]], private_key)
+                            com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[key.fileobj]], private_key)
                             continue
 
                         players_data[data['id']]['play']=True
                         message = {"Command": "Success", "Success": "Waiting for game to start..."}
-                        com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[clt_socket]], private_key)
+                        com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[key.fileobj]], private_key)
                         continue
                         # data = players_data[data['id']]
                         # if data['start']:
                         #     data['win'] = win(deck,players_data[data['id']['card']]) 
 
-                    if data['type'] == 'c' and data['op'] ==3:
+                    elif data['type'] == 'c' and data['op'] ==3:
                         if start:
                             data = json.dumps( {"Error": "Game already started"} )
                             data = data.encode( 'UTF-8' )
@@ -217,7 +217,7 @@ def dispatch( srv_socket ):
                         #Talvez colocar isto em baixo numa função, o Eman que se decida
                         
                         #Obter a lista de jogadores que vão jogar, ordenada por ordem do id
-                        print("Começou o jogo!")
+                        print("\033[92m Começou o jogo!")
                         print("------------------------------------------------------------------")
                         players = sorted([i for i in players_data.keys() if 'play' in players_data[i] and players_data[i]['play']])
                         
@@ -230,8 +230,8 @@ def dispatch( srv_socket ):
                                 
                                 #Esperar que o jogador me envie o cartão e alterar as suas informações
                                 data = com.receive_validate_and_decrypt_message( id_socket[id], users_keys[id], private_key)
-                                print("Data:", data)
-                                print("players_data:", players_data)
+                                #print("Data:", data)
+                                #print("players_data:", players_data)
                                 players_data[id]['card'] = data['card']
                         
                         #Enviar os cartões de todos os jogadores
@@ -257,11 +257,18 @@ def dispatch( srv_socket ):
                                 data = {"final_deck": repr(deck)}
                                 com.encrypt_sign_and_send_message(id_socket[id], data, users_keys[id], private_key)
 
+                        
+                        #Enviar os cards todos para o caller e o deck final encriptado
+                        cards = {i:players_data[i]['card'] for i in players if 'play' in players_data[i] and players_data[i]['play']}
+                        data = {"Command": "Cards and deck", "All_cards": repr(cards), "final_deck": repr(deck)}
+                        com.encrypt_sign_and_send_message(id_socket[0], data, users_keys[0], private_key)
+
+
                         #Pedir a chave simétrica ao caller
                         data = {"Command": "Send your symetric key"}
                         com.encrypt_sign_and_send_message(id_socket[0], data, users_keys[0], private_key)
                         data = com.receive_validate_and_decrypt_message( id_socket[0], users_keys[0], private_key )
-                        deck_symetric_key[0] = data["symetric_key"]
+                        deck_symetric_key[0] = literal_eval(data["symetric_key"])
 
 
 
@@ -282,34 +289,58 @@ def dispatch( srv_socket ):
                                 skeys[0] = deck_symetric_key[0]
                                 data = {"all_keys": repr(skeys)}
                                 com.encrypt_sign_and_send_message(id_socket[id], data, users_keys[id], private_key)
+                                
+                        #Enviar tb ao caller
+                        skeys = {i:deck_symetric_key[i] for i in players if 'play' in players_data[i] and players_data[i]['play']}
+                        skeys[0] = deck_symetric_key[0]
+                        data = {"all_keys": repr(skeys)}
+                        com.encrypt_sign_and_send_message(id_socket[0], data, users_keys[0], private_key)
 
-                        #Desencriptar o deck
-                        for i in reversed(players):
-                            if 'play' in players_data[i] and players_data[i]['play']:
-                                sc = deck_symetric_key[i]
-                                deck = decrypt_deck(deck, sc)
 
-                        #Verificar o cartao de cada jogador e enviar o vencedor
-                        potencial_winners = {}
+                        #Receber do caller os vencedores
+                        data = com.receive_validate_and_decrypt_message( id_socket[0], users_keys[0], private_key )
+                        winners = literal_eval(data['winners'])
+                        print("Winners:", winners)
+
+                        #Enviar uma mensagem aos jogadores com os vencedores
                         for id in players:
-                            if 'play' in players_data[id] and players_data[id]['play']:
-                                #Isto ainda está errado mais é só para testar
-                                if win(deck,players_data[id]['card']):
-                                    potencial_winners[id] = True #Depois irei alterar isto para a quantidade de pontos que o jogador tem e ganha o/os que tiverem menor quantidade
-                        
-                        #Enviar mensagem a todos com o vencedor da partida
-                        for id in players:
-                            if 'play' in players_data[id] and players_data[id]['play']:
-                                data = {"Winner": repr(potencial_winners)}
+                            if 'play' in players_data[id] and players_data[id]['play'] and id != 0:
+                                print("Enviei os winners para o jogador", id)
+                                data = {"winners": repr(winners)}
                                 com.encrypt_sign_and_send_message(id_socket[id], data, users_keys[id], private_key)
 
-                        #Colocar o start a false
+                        # #Desencriptar o deck
+                        # for i in reversed(players):
+                        #     if 'play' in players_data[i] and players_data[i]['play']:
+                        #         sc = deck_symetric_key[i]
+                        #         deck = decrypt_deck(deck, sc)
+
+                        # #Verificar o cartao de cada jogador e enviar o vencedor
+                        # potencial_winners = {}
+                        # for id in players:
+                        #     if 'play' in players_data[id] and players_data[id]['play']:
+                        #         #Isto ainda está errado mais é só para testar
+                        #         if win(deck,players_data[id]['card']):
+                        #             potencial_winners[id] = True #Depois irei alterar isto para a quantidade de pontos que o jogador tem e ganha o/os que tiverem menor quantidade
+                        
+                        # #Enviar mensagem a todos com o vencedor da partida
+                        # for id in players:
+                        #     if 'play' in players_data[id] and players_data[id]['play']:
+                        #         data = {"Winner": repr(potencial_winners)}
+                        #         com.encrypt_sign_and_send_message(id_socket[id], data, users_keys[id], private_key)
+
+                        #Colocar o start a false e limpar lista de jogadores ativos
+
                         start = False
+                        for i in players:
+                            if players_data[i]['play']:
+                                players_data[i]['play'] = False
 
                         print("------------------------------------------------------------------")
+                        continue
 
 
-                    if data['type'] == 'p' and data['op'] ==5:
+                    elif data['type'] == 'p' and data['op'] == 5:
                         if start:
                             data = json.dumps( {"Error": "Game already started"} )
                             data = data.encode( 'UTF-8' )
@@ -317,9 +348,9 @@ def dispatch( srv_socket ):
                             continue
                         data['deck'] = deck
                         players_data[data['id']] = data
-                    if data['type'] == 'p' or data['type'] == 'c':
-                        print("client id", socket_id[key.fileobj], key.fileobj)
-                        com.encrypt_sign_and_send_message(key.fileobj, data, users_keys[socket_id[key.fileobj]], private_key)
+                    
+                    print("client id", socket_id[key.fileobj], key.fileobj)
+                    com.encrypt_sign_and_send_message(key.fileobj, data, users_keys[socket_id[key.fileobj]], private_key)
                         
                         
 def main():
