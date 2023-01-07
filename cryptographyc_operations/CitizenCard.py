@@ -40,9 +40,7 @@ def sign(session, data):
     mechanism = PyKCS11.Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None)
 
     signature = bytes(session.sign(private_key, data, mechanism))
-
     return signature
-
 
 
 def verify_signature(data, signature, public_key) -> bool:

@@ -2,13 +2,13 @@ from game import Deck, Card, Comunication as com
 import sys
 import socket
 import json
-from cryptographyc_operations import gen_asym_key, my_asymmetric, my_symmetric, CC
+from cryptographyc_operations import my_asymmetric, my_symmetric, CitizenCard
 from ast import literal_eval
 
 class Caller:
     def __init__(self, port):
         #Generate asymetric key
-        self.private_key, self.public_key = gen_asym_key.generate_asym_key()
+        self.private_key, self.public_key = my_asymmetric.generate_key_pair()
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM) 
         self.socket.connect(("127.0.0.1", port))
         self.authentication()
@@ -83,26 +83,18 @@ class Caller:
                     continue
                 self.improved_print("3", self.deck)
             if line[0] == "5":
-                msg_data = {"Command": "get audit log"}
-                self.msg_exg(msg_data)
-            if line[0] == "6":
                 msg_data = {"Command": "get users list"}
                 self.msg_exg(msg_data)
+            if line[0] == "6":
+                msg_data = {"Command": "get audit log"}
+                response = self.msg_exg(msg_data)
+                for line in response["audit log"].split("\n"):
+                    print(line)
             self.menu_message()
 
     def msg_exg(self, message):        
-        #send
-        message_bytes = json.dumps( message ).encode( "UTF-8" )
-        signature = my_asymmetric.sign_message(message_bytes, self.private_key)
-        com.send_msg(self.socket, json.dumps( {"data": message, "digest": repr(signature) } ).encode("UTF-8"))
-        #receive
-        data = com.receive_message(self.socket)
-        #verify signature
-        content = json.dumps(data["data"]).encode("UTF-8")
-        print(data['digest'])
-        valid_signature = my_asymmetric.verify_signiture(self.server_key, content, literal_eval(data["digest"]))
-        print(valid_signature)
-        return data
+        com.encrypt_sign_and_send_message(self.socket, message, self.server_key, self.private_key)
+        return com.receive_validate_and_decrypt_message(self.socket, self.server_key, self.private_key)
 
     def menu_message(self):
         print("1 : Get the available numbers\n" + 
@@ -141,17 +133,16 @@ class Caller:
         # Vou mandar uma mensagem com a minha public key assinada por mim
         # vou receber uma key do servidor, encriptada com a public que que lhe mandei
         # O único problema, como é que eu sei que vou realmente o sv a mandar e não um mitm
-        pino = input("Insert card Authentication Pin: ")
-        pin = "3247"
-        session = CC.connect_to_cc(pin)
-        cka_value = CC.send_certificate(session)
+        pin = input("Insert card Authentication Pin: ")
+        session = CitizenCard.connect_to_cc(pin)
+        cka_value = CitizenCard.send_certificate(session)
 
         # pubKey = session.findObjects([(PyKCS11.CKA_CLASS, PyKCS11.CKO_PUBLIC_KEY)])[0]
 
         #Tenho o certificado em bytes, vou envia-lo diretamente, as mensagens é que vou encriptar com a chave privada, ver o digest e enviar
-        data = {'Command': 'Authentication', 'Certificate': cka_value, 'public_key': repr(self.public_key) }
+        data = {'Command': 'Authentication', 'user_type': 'c', 'Certificate': cka_value, 'public_key': repr(self.public_key) }
         data_bytes = json.dumps(data).encode('UTF-8')
-        signature = CC.sign(session, data_bytes)
+        signature = CitizenCard.sign(session, data_bytes)
         com.send_msg( self.socket, json.dumps( {'data': data, 'digest': repr(signature) } ).encode( 'UTF-8' ) )
 
         #Acreditando que a mensagem vem claramente do servidor e não de um mitm
@@ -169,8 +160,6 @@ class Caller:
         for i in deck:
             encrypted_deck.append(my_symmetric.AES_Encrypt_Number(i, symetric_key))
         return encrypted_deck
-        #Para desencriptar:
-        # num = my_symmetric.AES_Decrypt_Number(numbytes, symetric_key)
 
     def decrypt_deck(self, deck, symetric_key):
         decrypted_deck = []

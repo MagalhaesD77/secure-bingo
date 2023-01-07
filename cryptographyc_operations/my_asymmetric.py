@@ -1,4 +1,3 @@
-import argparse
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives import hashes
@@ -6,6 +5,26 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
 from cryptography import exceptions as crypt_ex
 from PyKCS11 import *
+
+
+def generate_key_pair():
+    private_key = rsa.generate_private_key(
+
+        public_exponent=65537,
+        key_size=2048,
+    )
+    priv = private_key.private_bytes(
+
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.BestAvailableEncryption(b'mypassword')
+    )
+    pub = private_key.public_key().public_bytes(
+
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    return (private_key, pub)
 
 
 def encrypt(data, key):
@@ -52,9 +71,9 @@ def bytes_to_key(key_bytes):
     )
     return public_key
 
-def decrypt(message, key):
+def decrypt(data, key):
     return key.decrypt(
-        message,
+        data,
         PKCS1v15()
     )
 

@@ -1,4 +1,3 @@
-from ast import arg
 import os
 import json
 import string
@@ -9,20 +8,6 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
 from PyKCS11 import *
 
-
-# size = 16
-# def create_key():
-#     global key
-#     salt = b''
-#     kdf = PBKDF2HMAC(hashes.SHA256, size*2, salt, 1000000)
-#     key = kdf.derive(b"my great password")
-#     with open("key.pem", "wb") as key_file:
-#         key_file.write(key)
-
-#     #key = os.urandom(32)
-#     mode = modes.OFB
-
-# create_key()
 
 def read_in_chunks(file_name, chunk_size=16):
     """Lazy function (generator) to read a file piece by piece.
@@ -60,7 +45,7 @@ def create_key():
     return key
 
 
-def encrypt_message( message, key ):
+def encrypt_message(message, key):
 
     iv = os.urandom(16)
     padder = padding.PKCS7(128).padder()
@@ -73,22 +58,23 @@ def encrypt_message( message, key ):
     ct = encryptor.update(msg_padded) + encryptor.finalize()
     return iv + ct
 
-def decrypt(encripted_msg, key):
+def decrypt_message(message, key):
     #Creating decriptor
-    size = 16
-    iv = encripted_msg[0:size]
+    iv = message[0:16]
     cipher = Cipher(algorithms.AES(key), modes.CBC(iv))
     decryptor = cipher.decryptor()
     unpadder = padding.PKCS7(128).unpadder()
-    encripted_msg = encripted_msg[size:]
+    message = message[16:]
 
-    msg_padded = decryptor.update(encripted_msg) + decryptor.finalize()
+    msg_padded = decryptor.update(message) + decryptor.finalize()
     msg_bytes = unpadder.update(msg_padded) + unpadder.finalize()
-    msg = msg_bytes.decode()
-    return msg
+    return msg_bytes.decode("UTF-8")
 
 def AES_Encrypt_Number( number, key ):
-    number_bytes = number.to_bytes(16, 'big')
+    if not isinstance(number, bytes):
+        number_bytes = number.to_bytes(16, 'big')
+    else:
+        number_bytes = number
     cipher = Cipher(algorithms.AES(key), modes.ECB())
     encryptor = cipher.encryptor()
     encrypted_number_bytes = encryptor.update(number_bytes) + encryptor.finalize()
