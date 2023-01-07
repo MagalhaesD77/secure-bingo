@@ -257,6 +257,14 @@ def dispatch( srv_socket ):
                                 data = {"final_deck": repr(deck)}
                                 com.encrypt_sign_and_send_message(id_socket[id], data, users_keys[id], private_key)
 
+                        #Pedir a chave simétrica ao caller
+                        data = {"Command": "Send your symetric key"}
+                        com.encrypt_sign_and_send_message(id_socket[0], data, users_keys[0], private_key)
+                        data = com.receive_validate_and_decrypt_message( id_socket[0], users_keys[0], private_key )
+                        deck_symetric_key[0] = data["symetric_key"]
+
+
+
                         #Pedir a chave simetrica de todos os jogadores
                         for id in players:
                             if 'play' in players_data[id] and players_data[id]['play']:
@@ -265,12 +273,13 @@ def dispatch( srv_socket ):
 
                                 #Esperar que o jogador me envie a chave simetrica e alterar as suas informações
                                 data = com.receive_validate_and_decrypt_message( id_socket[id], users_keys[id], private_key )
-                                deck_symetric_key[id] = data['symetric_key']
+                                deck_symetric_key[id] = literal_eval(data['symetric_key'])
 
                         #Enviar a chave simetrica de todos os jogadores
                         for id in players:
                             if 'play' in players_data[id] and players_data[id]['play']:
                                 skeys = {i:deck_symetric_key[i] for i in players if 'play' in players_data[i] and players_data[i]['play'] and i != id}
+                                skeys[0] = deck_symetric_key[0]
                                 data = {"all_keys": repr(skeys)}
                                 com.encrypt_sign_and_send_message(id_socket[id], data, users_keys[id], private_key)
 

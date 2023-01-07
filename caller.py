@@ -75,13 +75,18 @@ class Caller:
                 message["start"] = True
                 message["op"] = 3
                 print("\nThe game has started...\n\n")
-                message = self.msg_exg(message)
+                data = self.msg_exg(message)
+
+                #Enviar a mensagem com a minha symetric key
+                data = {"symetric_key": repr(self.symmetric_key)}
+                com.encrypt_sign_and_send_message(self.socket, data, self.server_key, self.private_key)
+
             if line[0] == "4":
                 if message["deck"] ==[]:
                     print("\n The deck isn't available yet!\n")
                     self.menu_message()
                     continue
-                self.improved_print("3", self.deck)
+                self.improved_print("3", self.deck.deck)
             if line[0] == "5":
                 msg_data = {"Command": "get users list"}
                 self.msg_exg(msg_data)

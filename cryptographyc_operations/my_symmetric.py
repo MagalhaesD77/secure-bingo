@@ -84,5 +84,6 @@ def AES_Decrypt_Number( encrypted_number_bytes, key ):
     cipher = Cipher(algorithms.AES(key), modes.ECB())
     decryptor = cipher.decryptor()
     decrypted_number_bytes = decryptor.update(encrypted_number_bytes) + decryptor.finalize()
-    number = int.from_bytes(decrypted_number_bytes, 'big')
-    return number
+    #Apenas posso fazer isto na última vez
+    # number = int.from_bytes(decrypted_number_bytes, 'big')
+    return decrypted_number_bytes

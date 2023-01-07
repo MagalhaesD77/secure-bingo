@@ -150,7 +150,7 @@ class Player:
                 data = {"Command": "game", "deck": repr(deck)}
                 data = self.msg_exg(data,None,None,None)
                 #Guardar numa variavel o deck encriptado de todos os jogadores
-                final_deck = data['final_deck']
+                final_deck = literal_eval(data['final_deck'])
 
                 #Receber uma mensagem a pedir a symetric key
                 data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
@@ -161,12 +161,21 @@ class Player:
                 data = self.msg_exg(data,None,None,None)
                 all_keys = literal_eval(data['all_keys'])
                 all_keys[id] = self.symmetric_key
+                print(all_keys)
+                print(type(all_keys))
+                print(type(all_keys[id]))
 
 
-                #Desencriptar o deck
+                #Desencriptar o deck com as chaves simétricas dos players
                 order_key = sorted(all_keys.keys(), reverse=True)
                 for i in order_key:
+                    print(final_deck)
+                    print(type(final_deck))
+                    print(type(final_deck[0]))
                     final_deck = self.decrypt_deck(final_deck,all_keys[i])
+
+                #Converter de bytes para números
+                final_deck = [int.from_bytes(i, 'big') for i in final_deck]
                 
                 print("Cheguei até aqui? Aqui está o deck final")
                 print(final_deck)
