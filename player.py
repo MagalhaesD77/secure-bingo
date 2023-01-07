@@ -154,11 +154,13 @@ class Player:
 
                 #Receber uma mensagem a pedir a symetric key
                 data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
+                id = data['id']
 
                 #Enviar a symetric key e receber a symetric key de todos os jogadores
                 data = {"Command": "game", "symetric_key": repr(self.symmetric_key)}
                 data = self.msg_exg(data,None,None,None)
                 all_keys = literal_eval(data['all_keys'])
+                all_keys[id] = self.symmetric_key
 
 
                 #Desencriptar o deck

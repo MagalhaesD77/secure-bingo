@@ -260,7 +260,7 @@ def dispatch( srv_socket ):
                         #Pedir a chave simetrica de todos os jogadores
                         for id in players:
                             if 'play' in players_data[id] and players_data[id]['play']:
-                                data = {"Command": "Send your symetric key"}
+                                data = {"Command": "Send your symetric key", "id": id}
                                 com.encrypt_sign_and_send_message(id_socket[id], data, users_keys[id], private_key)
 
                                 #Esperar que o jogador me envie a chave simetrica e alterar as suas informações
