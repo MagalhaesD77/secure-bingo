@@ -5,13 +5,14 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
 from cryptography import exceptions as crypt_ex
+from PyKCS11 import *
 
 
-def encrypt_msg(message, key):
+def encrypt(data, key):
 
-    key_obj = serialization.load_pem_public_key(key)
-    return key_obj.encrypt(
-        message,
+    #key_obj = serialization.load_pem_public_key(key)
+    return key.encrypt(
+        data,
         PKCS1v15()
     )
 
@@ -27,6 +28,7 @@ def sign_message(message: bytes, key: bytes):
     )
 
 def verify_signiture(key, message, signature):
+    #print("m", type(message), " sig", type(signature))
     try:
         key.verify(
             signature,
@@ -42,28 +44,6 @@ def verify_signiture(key, message, signature):
         return False
     return True
 
-def encrypt(file_name, encrypted_name, key_file_name):
-
-    public_key = None
-    with open(key_file_name, "rb") as key_file:
-
-        public_key = serialization.load_pem_public_key(
-            key_file.read()
-        )
-    
-    files_text = open(file_name, 'rb')
-    message = files_text.read()
-    files_text.close()
-    #message = b"encrypted data"
-    ciphered_text = public_key.encrypt(
-
-        message,
-        PKCS1v15()
-    )
-    filestore = open(encrypted_name, 'wb')
-    filestore.write(ciphered_text)
-    filestore.close()
-
 
 def bytes_to_key(key_bytes):
     #print(key_bytes)
@@ -78,23 +58,31 @@ def decrypt(message, key):
         PKCS1v15()
     )
 
-def old_decrypt(encrypted_file_name, file_name, key_file_name):
 
-    with open(key_file_name, "rb") as key_file:
+def RSA_Encrypt( data, public_key):
+    # client_public_key = literal_eval(public_key)
 
-        private_key = serialization.load_pem_private_key(
-            key_file.read(),
-            password=b'mypassword',
-        )
-
-    files_text = open(encrypted_file_name, 'rb')
-    message = files_text.read()
-    files_text.close()
-    #message = b"encrypted data"
-    deciphered_text = private_key.decrypt(
-        message,
+    # public_key = serialization.load_pem_public_key(
+    #     client_public_key
+    # )
+    mechanism = Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None)
+    ciphereddata = public_key.encrypt(
+        data,
         PKCS1v15()
     )
-    filestore = open(file_name, 'wb')
-    filestore.write(deciphered_text)
-    filestore.close()
+
+    return ciphereddata
+
+def RSA_Decrypt( encripted_data, private_key ):
+    # with open("private_key.key", "rb") as key_file:
+    #     private_key = serialization.load_pem_private_key(
+    #         key_file.read(),
+    #         password=None,
+        # )
+
+    data = private_key.decrypt(
+        encripted_data,
+        PKCS1v15()
+    )
+
+    print(data.decode())

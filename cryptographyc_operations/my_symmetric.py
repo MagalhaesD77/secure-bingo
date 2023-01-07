@@ -10,19 +10,19 @@ from cryptography.hazmat.primitives.asymmetric.padding import PKCS1v15
 from PyKCS11 import *
 
 
-size = 16
-def create_key():
-    global key
-    salt = b''
-    kdf = PBKDF2HMAC(hashes.SHA256, size*2, salt, 1000000)
-    key = kdf.derive(b"my great password")
-    with open("key.pem", "wb") as key_file:
-        key_file.write(key)
+# size = 16
+# def create_key():
+#     global key
+#     salt = b''
+#     kdf = PBKDF2HMAC(hashes.SHA256, size*2, salt, 1000000)
+#     key = kdf.derive(b"my great password")
+#     with open("key.pem", "wb") as key_file:
+#         key_file.write(key)
 
-    #key = os.urandom(32)
-    mode = modes.OFB
+#     #key = os.urandom(32)
+#     mode = modes.OFB
 
-create_key()
+# create_key()
 
 def read_in_chunks(file_name, chunk_size=16):
     """Lazy function (generator) to read a file piece by piece.
@@ -57,18 +57,15 @@ def create_key():
     kdf = PBKDF2HMAC(hashes.SHA256, size*2, salt, 1000000)
     password = random_password()
     key = kdf.derive(password.encode())
-
     return key
 
 
-def AES_Encrypt( data, key ):
-    msg = json.dumps(data).encode("UTF-8")
+def encrypt_message( message, key ):
 
-    #Padding
     iv = os.urandom(16)
     padder = padding.PKCS7(128).padder()
 
-    msg_padded = padder.update(msg)
+    msg_padded = padder.update(message)
     msg_padded += padder.finalize()
 
     cipher = Cipher(algorithms.AES(key), modes.CBC(iv))
@@ -76,7 +73,7 @@ def AES_Encrypt( data, key ):
     ct = encryptor.update(msg_padded) + encryptor.finalize()
     return iv + ct
 
-def AES_Decrypt(encripted_msg, key):
+def decrypt(encripted_msg, key):
     #Creating decriptor
     size = 16
     iv = encripted_msg[0:size]
@@ -89,36 +86,6 @@ def AES_Decrypt(encripted_msg, key):
     msg_bytes = unpadder.update(msg_padded) + unpadder.finalize()
     msg = msg_bytes.decode()
     return msg
-
-#Asymetric encryption
-def RSA_Encrypt( data, public_key):
-    # client_public_key = literal_eval(public_key)
-
-    # public_key = serialization.load_pem_public_key(
-    #     client_public_key
-    # )
-    mechanism = Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None)
-    ciphereddata = public_key.encrypt(
-        data,
-        PKCS1v15()
-    )
-
-    return ciphereddata
-
-def RSA_Decrypt( encripted_data, private_key ):
-    # with open("private_key.key", "rb") as key_file:
-    #     private_key = serialization.load_pem_private_key(
-    #         key_file.read(),
-    #         password=None,
-        # )
-
-    data = private_key.decrypt(
-        encripted_data,
-        PKCS1v15()
-    )
-
-    print(data.decode())
-
 
 def AES_Encrypt_Number( number, key ):
     number_bytes = number.to_bytes(16, 'big')

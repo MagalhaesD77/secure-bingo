@@ -3,6 +3,7 @@ import sys
 import socket
 import json
 from cryptographyc_operations import gen_asym_key, my_asymmetric, my_symmetric, CC
+from ast import literal_eval
 
 class Caller:
     def __init__(self, port):
@@ -90,14 +91,17 @@ class Caller:
             self.menu_message()
 
     def msg_exg(self, message):        
+        #send
         message_bytes = json.dumps( message ).encode( "UTF-8" )
         signature = my_asymmetric.sign_message(message_bytes, self.private_key)
         com.send_msg(self.socket, json.dumps( {"data": message, "digest": repr(signature) } ).encode("UTF-8"))
-        # data_encrypted = com.receiv_message_encrypted( s )
-        # print(data_encrypted, private_key)
-        # data = my_asymmetric.decrypt(data_encrypted, private_key)
-        data = com.recv_msg(self.socket)
-        data = json.loads( data.decode( "UTF-8" ) ) 
+        #receive
+        data = com.receive_message(self.socket)
+        #verify signature
+        content = json.dumps(data["data"]).encode("UTF-8")
+        print(data['digest'])
+        valid_signature = my_asymmetric.verify_signiture(self.server_key, content, literal_eval(data["digest"]))
+        print(valid_signature)
         return data
 
     def menu_message(self):
@@ -137,7 +141,8 @@ class Caller:
         # Vou mandar uma mensagem com a minha public key assinada por mim
         # vou receber uma key do servidor, encriptada com a public que que lhe mandei
         # O único problema, como é que eu sei que vou realmente o sv a mandar e não um mitm
-        pin = input("Insert card Authentication Pin: ")
+        pino = input("Insert card Authentication Pin: ")
+        pin = "3247"
         session = CC.connect_to_cc(pin)
         cka_value = CC.send_certificate(session)
 
@@ -156,8 +161,8 @@ class Caller:
         if 'Error' in data.keys():
             print(data['Error'])
             sys.exit(0)
-        print("Mensagem:", data)
-        self.server_key = data["data"]["public_key"]
+        #print("key:", literal_eval(data["data"]["public_key"]), type(literal_eval(data["data"]["public_key"])))
+        self.server_key = my_asymmetric.bytes_to_key(literal_eval(data["data"]["public_key"]))
 
     def encrypt_deck(self, deck, symetric_key):
         encrypted_deck = []

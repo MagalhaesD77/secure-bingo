@@ -35,7 +35,7 @@ def get_middle_certificates():
 
     
 def get_trusted_certificates():
-    path = "/home/emanuel/Desktop/SIO/project2/assignment-2---bingo-7/cc_certificates/Final PEM"
+    path = "cc_certificates/Final PEM"
     # path = "/etc/ssl/certs"
     trusted_certificates = scandir(path)
     trusted_certificates_dict = {}

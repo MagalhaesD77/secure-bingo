@@ -37,13 +37,12 @@ def dispatch( srv_socket ):
     numbers = [k for k in range(105)]
 
     deck = []
+    deck_symetric_key = dict()
 
     is_player_validated = dict()
     players_data = dict()
     socket_id = dict()
     id_socket = dict()
-    keys_id = dict()
-    cards= dict()
     users_keys = dict()
     seq = 0
     id=0
@@ -81,7 +80,7 @@ def dispatch( srv_socket ):
                     logging.debug("Client removed %s".format(str(key.fileobj)))
                     print( 'Client removed' )
                     continue    
-                
+                print("data", data)
                 data = json.loads(data.decode('UTF-8'))
                 # existe assinatura
                 if 'digest' in data:
@@ -147,10 +146,11 @@ def dispatch( srv_socket ):
 
                         #print("\n\nData:", data,"\n\n")
                         #data ['init'] = False
-                        if data['type'] != 'c':
+                        if data['type'] == 'p':
                             id+=1
                             socket_id[clt_socket]=id
                             id_socket[id]=clt_socket
+                            players_data[id] = data
                         else:
                             if 0 in id_socket.keys():
                                 data = json.dumps( {"Error": "Caller already exists"} )
@@ -164,7 +164,6 @@ def dispatch( srv_socket ):
 
                         data['numbers'] = numbers
                         data['id'] = socket_id[clt_socket]
-                        players_data[data['id']] = data
 
                             
                     if data['op'] == 2 and data['type'] == 'p':
@@ -173,8 +172,7 @@ def dispatch( srv_socket ):
                             data = data.encode( 'UTF-8' )
                             com.send_msg( key.fileobj, data )
                             continue
-                        cards[data['id']] =  data['card']
-                        players_data[data['id']] = data
+                        players_data[data['id']['card']] = data['card']
                     if data['op'] == 2 and data['type'] == 'c':
                         if start:
                             data = json.dumps( {"Error": "Game already started"} )
@@ -186,7 +184,7 @@ def dispatch( srv_socket ):
                         # sc = literal_eval(data['symetric_key'])
                         # print(decrypt_deck(deck, sc))
                         # It works :)
-                        players_data[data['id']] = data
+                        # players_data[data['id']] = data
 
 
                     if data['type'] == 'p' and data['op'] ==3:
@@ -198,7 +196,7 @@ def dispatch( srv_socket ):
                         players_data[data['id']]['play']=True
                         data = players_data[data['id']]
                         if data['start']:
-                            data['win'] = win(deck,cards[data['id']]) 
+                            data['win'] = win(deck,players_data[data['id']['card']]) 
                     if data['type'] == 'c' and data['op'] ==3:
                         if start:
                             data = json.dumps( {"Error": "Game already started"} )
@@ -206,9 +204,88 @@ def dispatch( srv_socket ):
                             com.send_msg( key.fileobj, data )
                             continue
                         start = True
-                        for k in players_data:
-                            if players_data[k]['play']:
-                                players_data[k]['start']=True
+                        # for k in players_data:
+                        #     if players_data[k]['play']:
+                        #         players_data[k]['start']=True
+                        #Talvez colocar isto em baixo numa função, o Eman que se decida
+                        
+                        #Obter a lista de jogadores que vão jogar, ordenada por ordem do id
+                        print("Começou o jogo!")
+                        print("------------------------------------------------------------------")
+                        players = [i for i in players_data.keys() if 'play' in players_data[i] and players_data[i]['play']].sort()
+                        
+                        #Pedir os cartões de todos os jogadores
+                        for id in players:
+                            if 'play' in players_data[id] and players_data[id]['play']: #É um jogador, vou-lhe pedir um cartão
+                                data = json.dumps( {"Command": "Send your card"} ).encode( 'UTF-8' )
+                                com.send_msg( id_socket[id], data )
+
+                                #Esperar que o jogador me envie o cartão e alterar as suas informações
+                                data = com.receive_message( id_socket[id] )
+                                players_data[id]['card'] = data['card']
+                        
+                        #Enviar os cartões de todos os jogadores
+                        for id in players:
+                            if 'play' in players_data[id] and players_data[id]['play']:
+                                cards = {i:players_data[i]['card'] for i in players if 'play' in players_data[i] and players_data[i]['play'] and i != id}
+                                data = json.dumps( {"All_cards": repr(cards)} ).encode( 'UTF-8' )
+                                com.send_msg( id_socket[id], data )
+
+                        #Enviar o deck e receber o deck baralhado e encriptado um a um
+                        for id in players:
+                            if 'play' in players_data[id] and players_data[id]['play']:
+                                data = json.dumps( {"sort_deck": repr(deck)} ).encode( 'UTF-8' )
+                                com.send_msg( id_socket[id], data )
+                                data = com.receive_message( id_socket[id] )
+                                deck = literal_eval(data['deck'])
+
+                        #Enviar o deck final encriptado para todos os jogadores
+                        for id in players:
+                            if 'play' in players_data[id] and players_data[id]['play']:
+                                data = json.dumps( {"final_deck": repr(deck)} ).encode( 'UTF-8' )
+                                com.send_msg( id_socket[id], data )
+
+                        #Pedir a chave simetrica de todos os jogadores
+                        for id in players:
+                            if 'play' in players_data[id] and players_data[id]['play']:
+                                data = json.dumps( {"Command": "Send your symetric key"} ).encode( 'UTF-8' )
+                                com.send_msg( id_socket[id], data )
+
+                                #Esperar que o jogador me envie a chave simetrica e alterar as suas informações
+                                data = com.receive_message( id_socket[id] )
+                                deck_symetric_key[id] = data['symetric_key']
+
+                        #Enviar a chave simetrica de todos os jogadores
+                        for id in players:
+                            if 'play' in players_data[id] and players_data[id]['play']:
+                                skeys = {i:deck_symetric_key[i] for i in players if 'play' in players_data[i] and players_data[i]['play'] and i != id}
+                                data = json.dumps( {"All_keys": repr(skeys)} ).encode( 'UTF-8' )
+                                com.send_msg( id_socket[id], data )
+
+                        #Desencriptar o deck
+                        for i in reversed(players):
+                            if 'play' in players_data[i] and players_data[i]['play']:
+                                sc = deck_symetric_key[i]
+                                deck = decrypt_deck(deck, sc)
+
+                        #Verificar o cartao de cada jogador e enviar o vencedor
+                        potencial_winners = {}
+                        for id in players:
+                            if 'play' in players_data[id] and players_data[id]['play']:
+                                #Isto ainda está errado mais é só para testar
+                                if win(deck,players_data[id]['card']):
+                                    potencial_winners[id] = True #Depois irei alterar isto para a quantidade de pontos que o jogador tem e ganha o/os que tiverem menor quantidade
+                        
+                        #Enviar mensagem a todos com o vencedor da partida
+                        for id in players:
+                            if 'play' in players_data[id] and players_data[id]['play']:
+                                data = json.dumps( {"Winner": repr(potencial_winners)} ).encode( 'UTF-8' )
+                                com.send_msg( id_socket[id], data )
+
+                        #Colocar o start a false
+                        start = False
+
+                        print("------------------------------------------------------------------")
 
 
                     if data['type'] == 'p' and data['op'] ==5:
@@ -224,11 +301,11 @@ def dispatch( srv_socket ):
                         data = data.encode( 'UTF-8' )
                         com.send_msg( key.fileobj, data )
                     if data['type'] == 'c':
-                        print("Here")
+                        print(users_keys['c'])
                         data = json.dumps( data )
                         data = data.encode( 'UTF-8' )
-                        #com.send_mensage_encrypted( key.fileobj, data, users_keys['c'] )
-                        com.send_msg(key.fileobj, data)
+                        com.encrypt_sign_and_send_message(key.fileobj, data, users_keys['c'], private_key)
+                        #com.send_msg(key.fileobj, data)
 
 def main():
     if len(sys.argv) != 2:
