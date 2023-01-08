@@ -70,7 +70,7 @@ class Player:
         if op == '2':
             print("\n A minha carta :\n\n")
             print("+==================================+")
-            for k in range(5):
+            for k in range(len(data)//5):
                 print("|{:4}  |{:4}  |{:4}  |{:4}  |{:4}  |".format(
                     data[k*5], data[k*5+1], data[k*5+2], data[k*5+3], data[k*5+4]))
             print("+==================================+\n\n")
@@ -109,6 +109,25 @@ class Player:
                     continue
                 card = Card.Card(25)
                 card.randomCard(message['numbers'])
+
+                #Probabilidade de cheater de 10%
+                if random.random() < 0.5:
+                    print("I'm cheating")
+                    if random.random() < 0.5:
+                        print("Duplicated Number")
+                        card = Card.Card(25)
+                        card.randomCard(message["numbers"])
+                        num = random.choice(card.card[0:-1])
+                        card.card[-1] = num
+                    else:
+                        print("Smaller Card")
+                        card = Card.Card(10)
+                        card.randomCard(message["numbers"])
+
+                else:
+                    card = Card.Card(25)
+                    card.randomCard(message["numbers"])
+
                 message['card'] = card.card
                 self.improvedPrint('2',message['card'])
 
@@ -138,6 +157,9 @@ class Player:
                 #Receber uma mensagem
                 data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
                 deck = literal_eval(data['sort_deck'])
+
+                #Verificar se houve cheats
+
                 
                 #Baralhar o deck
                 random.shuffle(deck)
@@ -172,7 +194,14 @@ class Player:
                 #Converter de bytes para números
                 final_deck = [int.from_bytes(i, 'big') for i in final_deck]
 
-                #Verificar o cartao de cada jogador e enviar os vencedores
+                #Enviar uma mensagem para o server a alertar se o caller estava a cheatar ou não
+                if self.is_caller_cheating(final_deck, message["numbers"]):
+                    data = {"Command": "Cheating", "Message": "Caller is cheating"}
+                else:
+                    data = {"Command": "Success", "Message": "Everything ok with the deck"}
+                com.encrypt_sign_and_send_message(self.socket, data, self.server_key, self.private_key)
+
+                #Verificar o cartao de cada jogador
                 winners = dict()
                 for i in all_cards.keys():
                     winners[i] = self.check_card(all_cards[i], final_deck)
@@ -197,6 +226,13 @@ class Player:
                 #Receber a mensagem de vencedores
                 data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
                 print(data)
+                if 'Command' in data and data["Command"] == "Cheating":
+                    print(data["Message"])
+                    if data["Message"] == "You were banned because of cheating":
+                        sys.exit(0)
+                
+                #Limpar os dados de ter jogado
+                message = {"Command": "game", 'card':[] , 'deck': [] , 'type': 'p', 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'play' : False}
                 
 
 
@@ -271,6 +307,18 @@ class Player:
         for i in deck:
             decrypted_deck.append(my_symmetric.AES_Decrypt_Number(i, symetric_key))
         return decrypted_deck
+
+        
+    def is_caller_cheating(self, deck, numbers):
+        if len(deck) != 100:
+            return True
+        if len(deck) != len(set(deck)):
+            return True
+        numbers = set(numbers)
+        for i in deck:
+            if i not in numbers:
+                return True
+        return False  
 
 
 def main():

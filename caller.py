@@ -51,21 +51,19 @@ class Caller:
                         print("Duplicated Number")
                         deck = Deck.Deck(100)
                         deck.randomDeck(message["numbers"])
-                        #Escolher um número e duplica-lo
                         num = random.choice(deck.deck[0:-1])
                         deck.deck[-1] = num
-                        self.deck.deck = deck.deck
                     else:
                         print("Number not in range")
                         deck = Deck.Deck(100)
                         deck.randomDeck(message["numbers"])
                         deck.deck[-1] = 200
-                        self.deck.deck = deck.deck
 
                 else:
                     deck = Deck.Deck(100)
                     deck.randomDeck(message["numbers"])
-                    self.deck.deck = deck.deck
+
+                self.deck.deck = deck.deck
 
                 #Criar chave simetrica
                 self.symmetric_key = my_symmetric.create_key()
@@ -97,11 +95,10 @@ class Caller:
                 print("\nThe game has started...\n\n")
                 data = self.msg_exg(message)
 
-                print(data)
-
                 #Receber as cartas do servidor e o deck encriptado
                 all_cards = literal_eval(data["All_cards"])
                 final_deck = literal_eval(data['final_deck'])
+
 
                 #Enviar a mensagem com a minha symetric key
                 data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
@@ -110,8 +107,23 @@ class Caller:
 
                 #Receber todas as keys
                 data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
+                if data["Command"] == "Cheating":
+                    print(data["Message"])
+                    self.menu_message()
+                    message = {"Command": "game", "card": [], "deck": [], "type": "c", "init": False, "numbers": [], "start" : False, 
+                    "op": 0, "win": False, "play": False}
+                    continue
                 print(data)
                 all_keys = literal_eval(data["all_keys"])
+                
+
+                #Verificar as cartas para ver se algum player cheatou
+                cheating_players = []
+                for i in all_cards.keys():
+                    if self.is_player_cheating(all_cards[i], message["numbers"]):
+                        cheating_players.append(i)
+                data = {"Cheating_Players": repr(cheating_players)}
+                com.encrypt_sign_and_send_message(self.socket, data, self.server_key, self.private_key)
 
                 #Desencriptar o deck com as chaves simétricas dos players
                 order_key = sorted(all_keys.keys(), reverse=True)
@@ -126,6 +138,13 @@ class Caller:
                 winners = dict()
                 for i in all_cards.keys():
                     winners[i] = self.check_card(all_cards[i], final_deck)
+
+
+                #Eliminar os jogadores que estavam a cheatar
+                for i in cheating_players:
+                    if i in winners.keys():
+                        winners.pop(i)
+
 
                 lst = [i for i in winners.values() if i != None]
                 if len(lst) != 0:
@@ -142,7 +161,11 @@ class Caller:
                 #Enviar a mensagem com os vencedores
                 data = {"winners": repr(lst_winners)}
                 com.encrypt_sign_and_send_message(self.socket, data, self.server_key, self.private_key)
-                print(data)
+
+
+                message = {"Command": "game", "card": [], "deck": [], "type": "c", "init": False, "numbers": [], "start" : False, 
+                    "op": 0, "win": False, "play": False}
+
 
 
 
@@ -246,6 +269,17 @@ class Caller:
                 if atual == tam:
                     return i
         return None
+    
+    def is_player_cheating(self, card, numbers):
+        if len(card) < 25:
+            return True
+        if len(card) != len(set(card)):
+            return True
+        numbers = set(numbers)
+        for i in card:
+            if i not in numbers:
+                return True
+        return False  
 
 
 def main():

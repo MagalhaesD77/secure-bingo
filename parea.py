@@ -23,13 +23,48 @@ def decrypt_deck(deck, symetric_key):
     return decrypted_deck
 
 
-def remove_client(selector, key, socket_id, id_socket):
+def remove_client(selector, key, socket_id, id_socket, is_player_validated, players_data, users_keys):
     selector.unregister( key.fileobj )
     key.fileobj.close()
     delete_id = socket_id.pop(key.fileobj, None)
     if delete_id != None:
         id_socket.pop(delete_id)
+
+    if delete_id != None and delete_id in is_player_validated.keys():
+        is_player_validated.pop(delete_id)
+
+    if delete_id != None and delete_id in players_data.keys():
+        players_data.pop(delete_id)
+    
+    if delete_id != None and delete_id in players_data.keys():
+        players_data.pop(delete_id)
+
+    if delete_id != None and delete_id in users_keys.keys():
+        users_keys.pop(delete_id)
+
     print('Client Removed:', key.fileobj)
+    
+
+def remove_client_with_id(selector, id, socket_id, id_socket, is_player_validated, players_data, users_keys):
+    user_socket = id_socket.pop(id)
+    if user_socket == None:
+        return
+    selector.unregister(user_socket)
+    user_socket.close()
+    socket_id.pop(user_socket)
+
+    if id in is_player_validated.keys():
+        is_player_validated.pop(id)
+
+    if id in players_data.keys():
+        players_data.pop(id)
+    
+    if id in players_data.keys():
+        players_data.pop(id)
+
+    if id in users_keys.keys():
+        users_keys.pop(id)
+    print("Client Removed:", user_socket)
     
 
 def dispatch( srv_socket ):
@@ -45,7 +80,6 @@ def dispatch( srv_socket ):
     socket_id = dict()
     id_socket = dict()
     users_keys = dict()
-    seq = 0
     id=0
     start = False
     srv_socket.setblocking( False )
@@ -74,11 +108,7 @@ def dispatch( srv_socket ):
             else:
                 data = com.recv_msg( key.fileobj )
                 if data == None: # Socket closed
-                    remove_client(selector, key, socket_id, id_socket)
-                    selector.unregister( key.fileobj )
-                    key.fileobj.close()
-                    logging.debug("Client removed %s", str(key.fileobj))
-                    print( 'Client removed' )
+                    remove_client(selector, key, socket_id, id_socket, is_player_validated, players_data, users_keys)
                     continue    
 
                 data = json.loads(data.decode('UTF-8'))
@@ -104,7 +134,6 @@ def dispatch( srv_socket ):
                             id+=1
                             socket_id[key.fileobj]=id
                             id_socket[id]=key.fileobj
-                            players_data[id] = data
                             
                         elif content['user_type'] == 'c':
                             if 0 in id_socket.keys():
@@ -176,6 +205,8 @@ def dispatch( srv_socket ):
 
                         data['numbers'] = numbers
                         data['id'] = socket_id[key.fileobj]
+                        if data['id'] != 0:
+                            players_data[data['id']] = data
 
 
                     elif data['op'] == 2 and data['type'] == 'c':
@@ -184,12 +215,9 @@ def dispatch( srv_socket ):
                             data = data.encode( 'UTF-8' )
                             com.send_msg( key.fileobj, data )
                             continue
+                        print("Deck Before:", deck)
                         deck = literal_eval(data['deck'])
-                        # preciso de testar desencriptar isto, para ver se está correto
-                        # sc = literal_eval(data['symetric_key'])
-                        # print(decrypt_deck(deck, sc))
-                        # It works :)
-                        # players_data[data['id']] = data
+                        print("Deck After", deck)
 
 
                     elif data['type'] == 'p' and data['op'] == 3:
@@ -217,7 +245,7 @@ def dispatch( srv_socket ):
                         #Talvez colocar isto em baixo numa função, o Eman que se decida
                         
                         #Obter a lista de jogadores que vão jogar, ordenada por ordem do id
-                        print("\033[92m Começou o jogo!")
+                        print("Game is being Played!")
                         print("------------------------------------------------------------------")
                         players = sorted([i for i in players_data.keys() if 'play' in players_data[i] and players_data[i]['play']])
                         
@@ -289,25 +317,59 @@ def dispatch( srv_socket ):
                                 skeys[0] = deck_symetric_key[0]
                                 data = {"all_keys": repr(skeys)}
                                 com.encrypt_sign_and_send_message(id_socket[id], data, users_keys[id], private_key)
+
+
+                        #Esperar que os jogadores digam se o caller está a cheatar
+                        caller_cheating = False
+                        for id in players:
+                            if 'play' in players_data[id] and players_data[id]['play']:
+                                data = com.receive_validate_and_decrypt_message( id_socket[id], users_keys[id], private_key)
+                                if "Command" in data.keys() and data["Command"] == "Cheating":
+                                    caller_cheating = True
+
                                 
-                        #Enviar tb ao caller
-                        skeys = {i:deck_symetric_key[i] for i in players if 'play' in players_data[i] and players_data[i]['play']}
-                        skeys[0] = deck_symetric_key[0]
-                        data = {"all_keys": repr(skeys)}
-                        com.encrypt_sign_and_send_message(id_socket[0], data, users_keys[0], private_key)
+                        #Se o caller estiver a cheatar, avisar toda a gente que o jogo foi cancelado por cheating
+                        if caller_cheating:
+                            data = {"Command": "Cheating", "Message": "Caller was cheating"}
+                            for id in players:
+                                if 'play' in players_data[id] and players_data[id]['play']:
+                                    com.encrypt_sign_and_send_message(id_socket[id], data, users_keys[id], private_key)
+                            com.encrypt_sign_and_send_message(id_socket[0], data, users_keys[0], private_key)
+                            #Limpar os dados necessário de fim de jogo
+                            start = False
+                            players_data.clear()
+                            print("------------------------------------------------------------------")
+                            continue
+
+                        else:   #Senão estiver, então enviar as chaves de todos ao caller
+                            skeys = {i:deck_symetric_key[i] for i in players if 'play' in players_data[i] and players_data[i]['play']}
+                            skeys[0] = deck_symetric_key[0]
+                            data = {"Command": "Game", "all_keys": repr(skeys)}
+                            com.encrypt_sign_and_send_message(id_socket[0], data, users_keys[0], private_key)
+
+                        #Esperar que o caller diga se algum jogador está a cheatar
+                        data = com.receive_validate_and_decrypt_message( id_socket[0], users_keys[0], private_key )
+                        
+                        for i in literal_eval(data["Cheating_Players"]):
+                            print("Jogador banido:", i)
+                            data = {"Command": "Cheating", "Message": "You were banned because of cheating"}
+                            com.encrypt_sign_and_send_message(id_socket[i], data, users_keys[i], private_key)
+                            remove_client_with_id(selector, i, socket_id, id_socket, is_player_validated, players_data, users_keys)
+                            players.remove(i)
 
 
                         #Receber do caller os vencedores
                         data = com.receive_validate_and_decrypt_message( id_socket[0], users_keys[0], private_key )
                         winners = literal_eval(data['winners'])
-                        print("Winners:", winners)
+                        print(winners)
 
                         #Enviar uma mensagem aos jogadores com os vencedores
                         for id in players:
                             if 'play' in players_data[id] and players_data[id]['play'] and id != 0:
                                 print("Enviei os winners para o jogador", id)
-                                data = {"winners": repr(winners)}
+                                data = repr(winners)
                                 com.encrypt_sign_and_send_message(id_socket[id], data, users_keys[id], private_key)
+
 
                         # #Desencriptar o deck
                         # for i in reversed(players):
@@ -332,9 +394,7 @@ def dispatch( srv_socket ):
                         #Colocar o start a false e limpar lista de jogadores ativos
 
                         start = False
-                        for i in players:
-                            if players_data[i]['play']:
-                                players_data[i]['play'] = False
+                        players_data.clear()
 
                         print("------------------------------------------------------------------")
                         continue
