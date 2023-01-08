@@ -1,4 +1,4 @@
-from game import Deck, Card, Comunication as com
+from game import Deck, Card, Log, Comunication as com
 import sys
 import socket
 import json
@@ -13,7 +13,6 @@ class Player:
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM) 
         self.socket.connect(("127.0.0.1", port))
         self.authentication()
-        self.deck = Card.Card(25)
 
     def run(self):
         self.infoMsg()
@@ -26,39 +25,43 @@ class Player:
             "3 : play\n" + 
             "4 : Print your card\n" + 
             "5 : print the deck\n" +
+            "6 : Get_user_list\n" + 
+            "7 : Get_audit_log\n" + 
             "0 : quit")
 
+    def create_card(self, numbers, cheating_probability = 10):
+        card = Card.Card(25)
+        card.randomCard(numbers)
+        if random.random() < (cheating_probability / 100):
+            print("I'm cheating")
+            if random.random() < (cheating_probability / 100):
+                print("Duplicated Number")
+                card = Card.Card(25)
+                card.randomCard(numbers)
+                num = random.choice(card.card[0:-1])
+                card.card[-1] = num
+            else:
+                print("Smaller Card")
+                card = Card.Card(10)
+                card.randomCard(numbers)
+        else:
+            card = Card.Card(25)
+            card.randomCard(numbers)
+        self.card = card.card
 
-    def msg_exg(self, message,data,type,op):
-        if type == "card":
-            if len( message ['card'] ) == 0:
-                message['card'] += data
-            else:
-                message['card'] = data
-            message['op'] = op
-        if type =='init':
-            message['init'] = True
-            message['op'] = op
-        if type == "play":
-            message['op'] = op
-        if type =='deck':
-            if len( message ['deck'] ) == 0:
-                message['deck'] += data
-            else:
-                message['deck'] = data
-            message['op'] = op
-        if type == "deck_print":
-            message['op'] = op
-        if type == 'start':
-            message['start'] = True
-            message['op'] = op
-            print("\nThe game has started...\n\n")
+    def ask_everyone_public_key(self):
+        msg_data = {"Command": "get users list"}
+        response = self.msg_exg(msg_data)
+        self.users_public_keys = {}
+        for id, public_key in response["users and keys"].items():
+            self.users_public_keys[int(id)] = my_asymmetric.bytes_to_key(literal_eval(public_key))
         
+    def msg_exg(self, message):
         com.encrypt_sign_and_send_message(self.socket, message, self.server_key, self.private_key)
         return com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
         
 
-    def improvedPrint(self, op,data):
+    def improvedPrint(self, op, data):
 
         if op == '1':
             print("\n Numeros disponiveis:\n\n")
@@ -89,76 +92,77 @@ class Player:
         for line in sys.stdin:
             if line[0]=='0':
                 print("Terminar sessão...")
+                self.socket.close()
                 sys.exit(0)
-            if line[0] == '1':
-                # if message['init'] :
-                #     print("\n You can only initialize the game once!\n")
-                #     self.infoMsg()
-                #     continue
-                data = self.msg_exg(message,None,"init",1)
+            elif line[0] == '1':
+                message['init'] = True
+                message['op'] = 1
+                data = self.msg_exg(message)
                 if 'Error' in data.keys():
                     print(data['Error'])
                     continue
                 message = data
                 self.improvedPrint('1',message['numbers'])    
-            if line[:-1] =='2':
-                #Vou criar um cartão com alguns dos números que me foram enviados, mas não o vou mandar para já, só quando o sv pedir
+            elif line[0] =='2':
+                # Vou criar um cartão com alguns dos números que me foram enviados, 
+                # mas não o vou mandar para já, só quando a playing area pedir
                 if not message['init'] :
                     print("\n You didn't initialized the game!\n")
                     self.infoMsg()
                     continue
-                card = Card.Card(25)
-                card.randomCard(message['numbers'])
-
-                #Probabilidade de cheater de 10%
-                if random.random() < 0.5:
-                    print("I'm cheating")
-                    if random.random() < 0.5:
-                        print("Duplicated Number")
-                        card = Card.Card(25)
-                        card.randomCard(message["numbers"])
-                        num = random.choice(card.card[0:-1])
-                        card.card[-1] = num
-                    else:
-                        print("Smaller Card")
-                        card = Card.Card(10)
-                        card.randomCard(message["numbers"])
-
-                else:
-                    card = Card.Card(25)
-                    card.randomCard(message["numbers"])
-
-                message['card'] = card.card
-                self.improvedPrint('2',message['card'])
-
                 
-            if line[0] == '3':
+                self.create_card(message["numbers"], 10)
+                message['card'] = self.card
+                self.improvedPrint('2', message['card'])
+  
+            elif line[0] == '3':
                 if message['card'] == []:
                     print("\n You must create a card first!\n")
                     self.infoMsg()
                     continue
-                
-                data = self.msg_exg(message,None,"play",3)
+                message['op'] = 3
+                data = self.msg_exg(message)
                 if 'Error' in data.keys():
                     print(data['Error'])
+                    message = {"Command": "game", 'card':[] , 'deck': [] , 'type': 'p', 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'play' : False}
+                    continue
+                print("Game Started")
+                print("------------------------------------------")
                 
                 print(data['Success'])
 
+                #buscar as chaves publicas
+                self.ask_everyone_public_key()
                 #Wait for message from server
                 #Receber uma mensagem
                 data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
 
-                #Enviar o meu cartao e Receber os cartoes de todos os jogadores de volta
-                data = self.msg_exg(message,None,None,None)
-                #Guardar numa variavel os cartoes de todos os jogadores
-                all_cards = literal_eval(data['All_cards'])
+                #Enviar o meu cartao assinado
+                #Probabilidade de ele enviar uma assinatura do seu cartão falsa, o caller vai detetar como cheating
+                if random.random() < 0.05:
+                    print("Cheating\nFake signature")
+                    data = {"Command": "Game", "card": message["card"], "signature": repr(b'5')}
+                else:
+                    assinatura = my_asymmetric.sign_message(bytes(message["card"]), self.private_key)
+                    data = {"Command": "Game", "card": message["card"], "signature": repr(assinatura)}
+                com.encrypt_sign_and_send_message(self.socket, data, self.server_key, self.private_key)
+                # data = self.msg_exg(message,None,None,None)
+
+                #Receber os cartões de todos os jogadores
+                data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
+                all_cards_info = literal_eval(data['All_cards'])
+                all_cards = {i: list(all_cards_info[i][0]) for i in all_cards_info.keys()}
+                all_cards_signatures = {i: literal_eval(all_cards_info[i][1]) for i in all_cards_info.keys()}
+
+                #Verificar se houve cheats/falta de assinatura por parte dos players, apesar de eu não alertar o servidor
+                for i in all_cards.keys():
+                    if self.is_player_cheating(all_cards[i], all_cards_signatures[i], self.users_public_keys[i], message["numbers"]):
+                        print("Player {} is cheating!".format(i))
 
                 #Receber o deck, baralhar, encriptar e enviar de volta
                 #Receber uma mensagem
                 data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
                 deck = literal_eval(data['sort_deck'])
-
-                #Verificar se houve cheats
 
                 
                 #Baralhar o deck
@@ -170,7 +174,7 @@ class Player:
 
                 #Enviar o deck encriptado e Receber o deck encriptado por todos
                 data = {"Command": "game", "deck": repr(deck)}
-                data = self.msg_exg(data,None,None,None)
+                data = self.msg_exg(data)
                 #Guardar numa variavel o deck encriptado de todos os jogadores
                 final_deck = literal_eval(data['final_deck'])
 
@@ -180,7 +184,7 @@ class Player:
 
                 #Enviar a symetric key e receber a symetric key de todos os jogadores
                 data = {"Command": "game", "symetric_key": repr(self.symmetric_key)}
-                data = self.msg_exg(data,None,None,None)
+                data = self.msg_exg(data)
                 all_keys = literal_eval(data['all_keys'])
                 # all_keys = {i:literal_eval(all_keys[i]) for i in all_keys.keys()}
                 all_keys[id] = self.symmetric_key
@@ -219,31 +223,34 @@ class Player:
                 else:
                     lst_winners = {i:val for i in winners.keys() if winners[i]==val}
                     if id in lst_winners.keys():
-                        print("I'm a Winner!")
+                        print("I think I'm a Winner!")
                     else:
-                        print("I lost :'(")
+                        print("I think I lost :'(")
 
                 #Receber a mensagem de vencedores
                 data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
-                print(data)
                 if 'Command' in data and data["Command"] == "Cheating":
                     print(data["Message"])
                     if data["Message"] == "You were banned because of cheating":
+                        self.socket.close()
+                        print("---------------------------------------------")
                         sys.exit(0)
+                print(data)
                 
+                print("---------------------------------------------")
                 #Limpar os dados de ter jogado
                 message = {"Command": "game", 'card':[] , 'deck': [] , 'type': 'p', 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'play' : False}
                 
 
-
-            if line[0] == '4':
+            elif line[0] == '4':
                 if not message['init'] :
                     print("\n The card isn't available yet!\n")
                     self.infoMsg()
                     continue
                 self.improvedPrint('2',message['card'])
-            if line[0] == '5':
-                message = self.msg_exg(message,None,"deck_print",5)
+            elif line[0] == '5':
+                message['op'] = 5
+                message = self.msg_exg(message)
                 if message['card'] == []:
                     print("\n You must create a card first!\n")
                     self.infoMsg()
@@ -253,6 +260,16 @@ class Player:
                     self.infoMsg()
                     continue
                 self.improvedPrint('3',message['deck'])
+            elif line[0] == "6":
+                self.ask_everyone_public_key()
+            elif line[0] == "7":
+                msg_data = {"Command": "get audit log"}
+                response = self.msg_exg(msg_data)
+                log_lines = response["audit log"]
+                x = response["audit log"].split("\n")
+                for l in x:
+                    print("\t".join(l.split("\t")[:4]))
+                print("Logs ok?", Log.verify(log_lines, self.server_key))
             self.infoMsg()
 
 
@@ -271,7 +288,7 @@ class Player:
     def authentication(self):
         # Vou mandar uma mensagem com a minha public key assinada por mim
         # vou receber uma key do servidor, encriptada com a public que que lhe mandei
-        # O único problema, como é que eu sei que vou realmente o sv a mandar e não um mitm
+        # O único problema, como é que eu sei que vou realmente o servidor a mandar e não um mitm
         pin = input("Insert card Authentication Pin: ")
         session = CitizenCard.connect_to_cc(pin)
         cka_value = CitizenCard.send_certificate(session)
@@ -284,15 +301,14 @@ class Player:
         signature = CitizenCard.sign(session, data_bytes)
         com.send_msg( self.socket, json.dumps( {'data': data, 'digest': repr(signature) } ).encode( 'UTF-8' ) )
 
-        #Acreditando que a mensagem vem claramente do servidor e não de um mitm
-        data = com.recv_msg( self.socket )
+        #Acreditando que a mensagem vem do servidor e não de um mitm
+        data = com.recv_msg(self.socket)
         data = json.loads( data.decode( 'UTF-8' ) )
 
         if 'Error' in data.keys():
             print(data['Error'])
+            self.socket.close()
             sys.exit(0)
-        #print("key:", literal_eval(data["data"]["public_key"]), type(literal_eval(data["data"]["public_key"])))
-        print(data["data"])
         self.server_key = my_asymmetric.bytes_to_key(literal_eval(data["data"]["public_key"]))
 
     
@@ -316,6 +332,21 @@ class Player:
             return True
         numbers = set(numbers)
         for i in deck:
+            if i not in numbers:
+                return True
+        return False
+
+    
+    def is_player_cheating(self, card, signature, public_key, numbers):
+        if not my_asymmetric.verify_signiture(public_key, bytes(card), signature):
+            print("Signature is not valid")
+            return True
+        if len(card) < 25:
+            return True
+        if len(card) != len(set(card)):
+            return True
+        numbers = set(numbers)
+        for i in card:
             if i not in numbers:
                 return True
         return False  

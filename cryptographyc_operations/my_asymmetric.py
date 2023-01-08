@@ -59,10 +59,15 @@ def verify_signiture(key, message, signature):
             hashes.SHA256()
         )
     except crypt_ex.InvalidSignature:
-        print("m", message, " sig", signature)
+        # print("m", message, " sig", signature)
         return False
     return True
 
+def key_to_bytes(key):
+    return key.public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo
+    )
 
 def bytes_to_key(key_bytes):
     #print(key_bytes)
@@ -76,32 +81,3 @@ def decrypt(data, key):
         data,
         PKCS1v15()
     )
-
-
-def RSA_Encrypt( data, public_key):
-    # client_public_key = literal_eval(public_key)
-
-    # public_key = serialization.load_pem_public_key(
-    #     client_public_key
-    # )
-    mechanism = Mechanism(PyKCS11.CKM_SHA1_RSA_PKCS, None)
-    ciphereddata = public_key.encrypt(
-        data,
-        PKCS1v15()
-    )
-
-    return ciphereddata
-
-def RSA_Decrypt( encripted_data, private_key ):
-    # with open("private_key.key", "rb") as key_file:
-    #     private_key = serialization.load_pem_private_key(
-    #         key_file.read(),
-    #         password=None,
-        # )
-
-    data = private_key.decrypt(
-        encripted_data,
-        PKCS1v15()
-    )
-
-    #print(data.decode())

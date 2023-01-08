@@ -82,7 +82,7 @@ def check_if_trusted_certificate(cert, inter_cert, trusted_certificates):
         
         if cert.issuer in inter_cert.keys() and check_validity(inter_cert[cert.issuer]):
             cert = inter_cert[cert.issuer]
-            print("Middle Certificate found")
+            # print("Middle Certificate found")
             continue
         
         # print("After last check")

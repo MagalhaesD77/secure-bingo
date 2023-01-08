@@ -1,4 +1,4 @@
-from game import Deck, Card, Comunication as com
+from game import Deck, Log, Comunication as com
 import sys
 import socket
 import json
@@ -8,7 +8,7 @@ from ast import literal_eval
 
 class Caller:
     def __init__(self, port):
-        #Generate asymetric key
+        #Generate asymetric key pair
         self.private_key, self.public_key = my_asymmetric.generate_key_pair()
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM) 
         self.socket.connect(("127.0.0.1", port))
@@ -45,7 +45,7 @@ class Caller:
                 
                 #Gerar deck aleatório, mantendo uma cópia que não vai ser encriptada
                 #Probabilidade de o caller cheatar de 10%
-                if random.random() < 0.5:
+                if random.random() < 0.1:
                     print("I'm cheating")
                     if random.random() < 0.5:
                         print("Duplicated Number")
@@ -80,7 +80,6 @@ class Caller:
                 message["deck"] = repr(deck.deck)
 
                 message = self.msg_exg(message)
-                self.improved_print("3", message['deck'])
                 self.improved_print("3", self.deck.deck)
                 
 
@@ -89,14 +88,18 @@ class Caller:
                     print("\nYou must create a deck first\n")
                     self.menu_message()
                     continue
+                self.ask_everyone_public_key()
+
                 #Mandar a mensagem de start para que o servidor para de receber cartões novos e começo a pedi-los
                 message["start"] = True
                 message["op"] = 3
-                print("\nThe game has started...\n\n")
+                print("\nThe game has started...\n")
                 data = self.msg_exg(message)
 
                 #Receber as cartas do servidor e o deck encriptado
-                all_cards = literal_eval(data["All_cards"])
+                all_cards_info = literal_eval(data['All_cards'])
+                all_cards = {i: list(all_cards_info[i][0]) for i in all_cards_info.keys()}
+                all_cards_signatures = {i: literal_eval(all_cards_info[i][1]) for i in all_cards_info.keys()}
                 final_deck = literal_eval(data['final_deck'])
 
 
@@ -115,12 +118,11 @@ class Caller:
                     continue
                 print(data)
                 all_keys = literal_eval(data["all_keys"])
-                
 
-                #Verificar as cartas para ver se algum player cheatou
+                #Verificar as cartas para ver se algum player cheatou, ou não assinou o cartão corretamente
                 cheating_players = []
                 for i in all_cards.keys():
-                    if self.is_player_cheating(all_cards[i], message["numbers"]):
+                    if self.is_player_cheating(all_cards[i], all_cards_signatures[i], self.users_public_keys[i], message["numbers"]):
                         cheating_players.append(i)
                 data = {"Cheating_Players": repr(cheating_players)}
                 com.encrypt_sign_and_send_message(self.socket, data, self.server_key, self.private_key)
@@ -166,23 +168,21 @@ class Caller:
                 message = {"Command": "game", "card": [], "deck": [], "type": "c", "init": False, "numbers": [], "start" : False, 
                     "op": 0, "win": False, "play": False}
 
-
-
-
-            if line[0] == "4":
+            elif line[0] == "4":
                 if message["deck"] ==[]:
                     print("\n The deck isn't available yet!\n")
                     self.menu_message()
                     continue
                 self.improved_print("3", self.deck.deck)
-            if line[0] == "5":
-                msg_data = {"Command": "get users list"}
-                self.msg_exg(msg_data)
-            if line[0] == "6":
+            elif line[0] == "5":
+                self.ask_everyone_public_key()
+            elif line[0] == "6":
                 msg_data = {"Command": "get audit log"}
                 response = self.msg_exg(msg_data)
-                for line in response["audit log"].split("\n"):
+                log_lines = response["audit log"]
+                for line in response["audit log"].split("\n")[:4]:
                     print(line)
+                print("Logs ok?", Log.verify(log_lines, self.server_key))
             self.menu_message()
 
     def msg_exg(self, message):        
@@ -221,6 +221,13 @@ class Caller:
                     data[k*10+5],data[k*10+6],data[k*10+7],data[k*10+8],data[k*10+9]))
             print("+======================================================================+\n\n")
 
+    def ask_everyone_public_key(self):
+        msg_data = {"Command": "get users list"}
+        response = self.msg_exg(msg_data)
+        self.users_public_keys = {}
+        for id, public_key in response["users and keys"].items():
+            self.users_public_keys[int(id)] = my_asymmetric.bytes_to_key(literal_eval(public_key))
+        
 
     def authentication(self):
         # Vou mandar uma mensagem com a minha public key assinada por mim
@@ -270,7 +277,10 @@ class Caller:
                     return i
         return None
     
-    def is_player_cheating(self, card, numbers):
+    def is_player_cheating(self, card, signature, public_key, numbers):
+        if not my_asymmetric.verify_signiture(public_key, bytes(card), signature):
+            print("Signature is not valid")
+            return True
         if len(card) < 25:
             return True
         if len(card) != len(set(card)):
@@ -279,7 +289,7 @@ class Caller:
         for i in card:
             if i not in numbers:
                 return True
-        return False  
+        return False
 
 
 def main():
