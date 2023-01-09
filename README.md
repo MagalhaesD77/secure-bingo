@@ -79,18 +79,18 @@ O campo da "message", depois de ser decifrado tem este formato:
 # Algoritmos utilizados:
 ## Encriptação simétrica:
 **Chaves:** SHA256  
-**Modo:** CBC
-**Algoritmo:** AES
+**Modo:** CBC  
+**Algoritmo:** AES  
 
 ## Encriptação assimétrica:
-**Chaves:** RSA  
+**Chaves:** RSA    
 **Algoritmo:** RSA  
 
 
 <br>
 
 
-
+## Exemplo de interação entre as entidades 
 ```mermaid
 sequenceDiagram
     actor Caller

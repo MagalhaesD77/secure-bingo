@@ -116,7 +116,7 @@ class Caller:
                     message = {"Command": "game", "card": [], "deck": [], "type": "c", "init": False, "numbers": [], "start" : False, 
                     "op": 0, "win": False, "play": False}
                     continue
-                print(data)
+                #print(data)
                 all_keys = literal_eval(data["all_keys"])
 
                 #Verificar as cartas para ver se algum player cheatou, ou não assinou o cartão corretamente
@@ -141,12 +141,10 @@ class Caller:
                 for i in all_cards.keys():
                     winners[i] = self.check_card(all_cards[i], final_deck)
 
-
                 #Eliminar os jogadores que estavam a cheatar
                 for i in cheating_players:
                     if i in winners.keys():
                         winners.pop(i)
-
 
                 lst = [i for i in winners.values() if i != None]
                 if len(lst) != 0:

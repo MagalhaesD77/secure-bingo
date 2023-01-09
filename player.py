@@ -126,17 +126,16 @@ class Player:
                     print(data['Error'])
                     message = {"Command": "game", 'card':[] , 'deck': [] , 'type': 'p', 'init': False, 'numbers' : [],'start' : False , 'op' : 0, 'win':False , 'play' : False}
                     continue
-                print("Game Started")
-                print("------------------------------------------")
-                
-                print(data['Success'])
+
+                print("\33[5m", data['Success'], "\033[0m")
 
                 #buscar as chaves publicas
                 self.ask_everyone_public_key()
                 #Wait for message from server
                 #Receber uma mensagem
                 data = com.receive_validate_and_decrypt_message( self.socket, self.server_key, self.private_key)
-
+                print("Game has started")
+                
                 #Enviar o meu cartao assinado
                 #Probabilidade de ele enviar uma assinatura do seu cartão falsa, o caller vai detetar como cheating
                 if random.random() < 0.05:
@@ -267,6 +266,7 @@ class Player:
                 response = self.msg_exg(msg_data)
                 log_lines = response["audit log"]
                 x = response["audit log"].split("\n")
+                print()
                 for l in x:
                     print("\t".join(l.split("\t")[:4]))
                 print("Logs ok?", Log.verify(log_lines, self.server_key))

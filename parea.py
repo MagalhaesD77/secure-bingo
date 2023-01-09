@@ -8,7 +8,7 @@ from ast import literal_eval
 
 from cryptography import x509
 
-
+logs = Log.Log()
 
 def win(deck,card):
     return all([k in deck for k in card])
@@ -95,7 +95,6 @@ def dispatch( srv_socket ):
     start = False
     srv_socket.setblocking( False )
     selector.register( srv_socket, selectors.EVENT_READ, data=None )
-    logs = Log.Log()
     #Generate asymetric key
     private_key, public_key = my_asymmetric.generate_key_pair()
 
@@ -245,7 +244,7 @@ def dispatch( srv_socket ):
                             com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[key.fileobj]], private_key)
                             continue
 
-                        players_data[data['id']]['play']=True
+                        players_data[data['id']]['play'] = True
                         message = {"Command": "Success", "Success": "Waiting for game to start..."}
                         com.encrypt_sign_and_send_message(key.fileobj, message, users_keys[socket_id[key.fileobj]], private_key)
                         logs.write("New player joined the game", private_key)
@@ -440,6 +439,7 @@ def main():
         try:
             dispatch(s)
         except:
+            logs.file.close()
             s.close()
 
 if __name__ == '__main__':
